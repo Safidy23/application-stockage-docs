@@ -16,6 +16,13 @@ function message(err: string) {
   return "Une erreur est survenue. Réessayez.";
 }
 
+// Destination après connexion selon le rôle : administrateur -> /admin, utilisateur -> /dashboard
+// (ou la page demandée si elle lui est accessible).
+function destination(isAdmin: boolean, next: string) {
+  if (isAdmin) return next.startsWith("/admin") ? next : "/admin";
+  return next.startsWith("/admin") ? "/dashboard" : next;
+}
+
 export function AuthForm({ mode, next, children }: { mode: Mode; next: string; children: React.ReactNode }) {
   const { toast } = useApp();
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +45,7 @@ export function AuthForm({ mode, next, children }: { mode: Mode; next: string; c
       else {
         await logActivity(supabase, data.user, "login");
         // Navigation complète (et non router.replace) : évite le cache de redirection du routeur.
-        window.location.assign(data.user.app_metadata?.role === "admin" && next === "/dashboard" ? "/admin" : next);
+        window.location.assign(destination(data.user.app_metadata?.role === "admin", next));
         return;
       }
     } else if (mode === "register") {

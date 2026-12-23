@@ -45,25 +45,28 @@ export async function proxy(request: NextRequest) {
   const isAdminUser = data.user?.app_metadata?.role === "admin";
   const isAdminArea = path.startsWith("/admin");
 
-  // Mode maintenance : tout le site est fermé sauf l'administration.
-  if (!isAdminArea && path !== "/maintenance" && !isAdminUser && (await maintenanceOn(url, key))) {
+  // Mode maintenance : tout le site est fermé sauf la connexion (pour que l'administrateur
+  // puisse se connecter) et l'espace administrateur.
+  const maintenanceExempt = isAdminArea || ["/maintenance", "/login", "/auth/callback"].includes(path);
+  if (!maintenanceExempt && !isAdminUser && (await maintenanceOn(url, key))) {
     return NextResponse.rewrite(new URL("/maintenance", request.url), { status: 503 });
   }
 
-  if (path === "/admin/login" && isAdminUser) {
+  // Une seule page de connexion pour tous : l'ancienne adresse renvoie vers /login.
+  if (path === "/admin/login") {
     const to = request.nextUrl.clone();
-    to.pathname = "/admin";
-    to.search = "";
+    to.pathname = isAdminUser ? "/admin" : "/login";
+    to.search = isAdminUser ? "" : "?next=%2Fadmin";
     return NextResponse.redirect(to);
   }
 
-  const isAdminPath = isAdminArea && path !== "/admin/login";
-  const isPublic = PUBLIC.includes(path) || path.startsWith("/s/") || path === "/admin/login";
+  const isPublic = PUBLIC.includes(path) || path.startsWith("/s/");
 
-  if (isAdminPath && !isAdminUser) {
+  // Espace administrateur : réservé au rôle admin. Visiteur -> /login, utilisateur ordinaire -> /dashboard.
+  if (isAdminArea && !isAdminUser) {
     const to = request.nextUrl.clone();
-    to.pathname = "/admin/login";
-    to.search = "";
+    to.pathname = data.user ? "/dashboard" : "/login";
+    to.search = data.user ? "" : `?next=${encodeURIComponent(path)}`;
     return NextResponse.redirect(to);
   }
   if (!data.user && !isPublic) {

@@ -6,7 +6,8 @@ import { createAdmin, createClient } from "@/lib/supabase/server";
 export async function requireAdmin() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
-  if (!data.user || data.user.app_metadata?.role !== "admin") redirect("/admin/login");
+  if (!data.user) redirect("/login?next=%2Fadmin");
+  if (data.user.app_metadata?.role !== "admin") redirect("/dashboard");
   return { user: data.user, admin: createAdmin() };
 }
 

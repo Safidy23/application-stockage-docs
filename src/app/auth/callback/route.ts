@@ -14,7 +14,8 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
       const { data } = await supabase.auth.getUser();
-      const dest = data.user?.app_metadata?.role === "admin" && next === "/dashboard" ? "/admin" : next;
+      const isAdmin = data.user?.app_metadata?.role === "admin";
+      const dest = isAdmin ? (next.startsWith("/admin") ? next : "/admin") : next.startsWith("/admin") ? "/dashboard" : next;
       return NextResponse.redirect(`${origin}${dest}`);
     }
   }

@@ -78,7 +78,7 @@ export function AdminShell({ email, name, children }: { email: string; name: str
 
   async function logout() {
     await createClient().auth.signOut();
-    window.location.assign("/admin/login");
+    window.location.assign("/login");
   }
 
   return (

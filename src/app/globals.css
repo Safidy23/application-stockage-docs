@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg: #0b0f0e;
+  --surface: #121715;
+  --surface-2: #171c1a;
+  --border: #242c29;
+  --fg: #f1f5f4;
+  --muted: #8a9893;
+  --accent: #10b981;
+  --accent-soft: #34d399;
+  --on-accent: #04130d;
+  --danger: #f87171;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f4f7f6;
+  --surface: #ffffff;
+  --surface-2: #eef3f1;
+  --border: #d8e0dd;
+  --fg: #101816;
+  --muted: #5a6964;
+  --accent: #059669;
+  --accent-soft: #047857;
+  --on-accent: #ffffff;
+  --danger: #dc2626;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-sans-body);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans-body), system-ui, sans-serif;
+  font-size: 14px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Confort mobile et fluidité */
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+button, a, select, summary { touch-action: manipulation; }
+button:not(:disabled) { cursor: pointer; }
+
+@media (max-width: 640px) {
+  /* 16 px minimum : évite le zoom automatique des champs sur Android/iOS */
+  input, select, textarea { font-size: 16px !important; }
+}
+
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
+.page-in { animation: page-in 0.22s ease-out; }
+.sheet-in { animation: sheet-in 0.22s ease-out; }
+.fade-in { animation: fade-in 0.18s ease-out; }
+.skeleton {
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}

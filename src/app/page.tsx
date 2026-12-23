@@ -3,9 +3,19 @@ import { ShieldCheck, Lock, FolderTree, Smartphone } from "lucide-react";
 import { Dropzone } from "@/components/landing/dropzone";
 import { Preferences } from "@/components/preferences";
 import { getT } from "@/lib/i18n-server";
+import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 
 export default async function Home() {
   const { t } = await getT();
+  let space: { href: string; label: string } | null = null;
+  if (supabaseConfigured) {
+    const { data } = await (await createClient()).auth.getUser();
+    if (data.user) {
+      space = data.user.app_metadata?.role === "admin"
+        ? { href: "/admin", label: t("a_title") }
+        : { href: "/dashboard", label: t("nav_dashboard") };
+    }
+  }
   const features = [
     { icon: Lock, title: t("f1t"), text: t("f1d") },
     { icon: FolderTree, title: t("f2t"), text: t("f2d") },
@@ -20,8 +30,14 @@ export default async function Home() {
         </Link>
         <nav className="flex items-center gap-2">
           <Preferences />
-          <Link href="/login" className="hidden rounded-md px-3 py-2 text-muted hover:text-fg sm:block">{t("signIn")}</Link>
-          <Link href="/register" className="rounded-md bg-accent px-3.5 py-2 font-medium text-on-accent hover:bg-accent-soft">{t("createAccount")}</Link>
+          {space ? (
+            <Link href={space.href} className="rounded-md bg-accent px-3.5 py-2 font-medium text-on-accent hover:bg-accent-soft">{space.label}</Link>
+          ) : (
+            <>
+              <Link href="/login" className="hidden rounded-md px-3 py-2 text-muted hover:text-fg sm:block">{t("signIn")}</Link>
+              <Link href="/register" className="rounded-md bg-accent px-3.5 py-2 font-medium text-on-accent hover:bg-accent-soft">{t("createAccount")}</Link>
+            </>
+          )}
         </nav>
       </header>
 

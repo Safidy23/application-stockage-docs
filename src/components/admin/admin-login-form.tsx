@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useApp } from "@/components/providers";
 import { Preferences } from "@/components/preferences";
 
 export function AdminLoginForm() {
-  const router = useRouter();
   const { t } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,8 +27,7 @@ export function AdminLoginForm() {
       setBusy(false);
       return;
     }
-    router.replace("/admin");
-    router.refresh();
+    window.location.assign("/admin");
   }
 
   const input = "h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none";

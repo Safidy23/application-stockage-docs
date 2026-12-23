@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LogOut, Menu, Search, X, ShieldCheck } from "lucide-react";
 import { UploadButton } from "@/components/files/uploader";
@@ -51,15 +51,13 @@ function Sidebar({ onNavigate, footer }: { onNavigate?: () => void; footer?: Rea
 }
 
 export function AppShell({ children, email }: { children: React.ReactNode; email: string }) {
-  const router = useRouter();
   const pathname = usePathname();
   const { t } = useApp();
   const [open, setOpen] = useState(false);
 
   async function logout() {
     await createClient().auth.signOut();
-    router.replace("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   const drawerFooter = (

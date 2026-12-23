@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Activity, FileStack, LayoutDashboard, LogOut, Menu, Settings, Share2, ShieldCheck, UserCircle, Users, X,
@@ -71,7 +71,6 @@ function Sidebar({ email, onNavigate, onLogout }: { email: string; onNavigate?: 
 }
 
 export function AdminShell({ email, name, children }: { email: string; name: string; children: React.ReactNode }) {
-  const router = useRouter();
   const pathname = usePathname();
   const { t } = useApp();
   const [open, setOpen] = useState(false);
@@ -79,8 +78,7 @@ export function AdminShell({ email, name, children }: { email: string; name: str
 
   async function logout() {
     await createClient().auth.signOut();
-    router.replace("/admin/login");
-    router.refresh();
+    window.location.assign("/admin/login");
   }
 
   return (

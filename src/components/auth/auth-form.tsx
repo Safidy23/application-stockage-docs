@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/activity";
 import { useApp } from "@/components/providers";
@@ -18,7 +17,6 @@ function message(err: string) {
 }
 
 export function AuthForm({ mode, next, children }: { mode: Mode; next: string; children: React.ReactNode }) {
-  const router = useRouter();
   const { toast } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -38,9 +36,9 @@ export function AuthForm({ mode, next, children }: { mode: Mode; next: string; c
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) { setError(message(error.message)); toast.error(message(error.message)); }
       else {
-        void logActivity(supabase, data.user, "login");
-        router.replace(data.user.app_metadata?.role === "admin" && next === "/dashboard" ? "/admin" : next);
-        router.refresh();
+        await logActivity(supabase, data.user, "login");
+        // Navigation complète (et non router.replace) : évite le cache de redirection du routeur.
+        window.location.assign(data.user.app_metadata?.role === "admin" && next === "/dashboard" ? "/admin" : next);
         return;
       }
     } else if (mode === "register") {
@@ -49,14 +47,13 @@ export function AuthForm({ mode, next, children }: { mode: Mode; next: string; c
         email, password,
         options: {
           data: { display_name: String(f.get("name") ?? "").trim() },
-          emailRedirectTo: `${location.origin}/login?next=${encodeURIComponent(next)}`,
+          emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
         },
       });
       if (error) { setError(message(error.message)); toast.error(message(error.message)); }
       else if (data.session && data.user) {
-        void logActivity(supabase, data.user, "register");
-        router.replace(next);
-        router.refresh();
+        await logActivity(supabase, data.user, "register");
+        window.location.assign(next);
         return;
       } else {
         const m = "Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous.";

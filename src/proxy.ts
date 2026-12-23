@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/", "/login", "/register", "/forgot-password", "/maintenance"];
+const PUBLIC = ["/", "/login", "/register", "/forgot-password", "/maintenance", "/auth/callback"];
 
 // État de maintenance mis en cache quelques secondes pour ne pas ralentir chaque requête.
 let cache = { at: 0, on: false };
@@ -48,6 +48,13 @@ export async function proxy(request: NextRequest) {
   // Mode maintenance : tout le site est fermé sauf l'administration.
   if (!isAdminArea && path !== "/maintenance" && !isAdminUser && (await maintenanceOn(url, key))) {
     return NextResponse.rewrite(new URL("/maintenance", request.url), { status: 503 });
+  }
+
+  if (path === "/admin/login" && isAdminUser) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/admin";
+    to.search = "";
+    return NextResponse.redirect(to);
   }
 
   const isAdminPath = isAdminArea && path !== "/admin/login";

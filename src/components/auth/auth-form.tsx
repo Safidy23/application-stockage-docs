@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/activity";
 import { useApp } from "@/components/providers";
@@ -28,6 +28,26 @@ export function AuthForm({ mode, next, children }: { mode: Mode; next: string; c
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState<{ email: string; password: string } | null>(null);
+
+  // Inscription en attente de confirmation : dès que l'adresse est confirmée (même depuis un autre
+  // appareil, par exemple le téléphone), cette page ouvre la session et va au tableau de bord.
+  useEffect(() => {
+    if (!waiting) return;
+    const supabase = createClient();
+    const started = Date.now();
+    let stopped = false;
+    const id = setInterval(async () => {
+      if (Date.now() - started > 20 * 60 * 1000) return clearInterval(id);
+      const { data, error } = await supabase.auth.signInWithPassword(waiting);
+      if (stopped || error || !data.user) return;
+      stopped = true;
+      clearInterval(id);
+      await logActivity(supabase, data.user, "register");
+      window.location.assign(next.startsWith("/admin") ? "/dashboard" : next);
+    }, 8000);
+    return () => { stopped = true; clearInterval(id); };
+  }, [waiting, next]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -66,6 +86,7 @@ export function AuthForm({ mode, next, children }: { mode: Mode; next: string; c
         const m = "Compte créé. Ouvrez le lien reçu par e-mail : vous serez connecté automatiquement.";
         setInfo(m);
         toast.success(m);
+        setWaiting({ email, password });
       }
     } else {
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/login` });

@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
+import { isUnlocked } from "@/lib/vault";
 
 async function ctx() {
   const supabase = await createClient();
@@ -74,14 +75,22 @@ export async function renameFile(id: string, name: string) {
   revalidatePath("/", "layout");
 }
 
-export async function getFileUrl(id: string, download: boolean) {
+// ttl plus long pour la lecture audio/vidéo (les requêtes de lecture continue ré-utilisent le lien).
+export async function getFileUrl(id: string, download: boolean, stream = false) {
   checkId(id);
-  const { supabase } = await ctx();
-  const { data: file } = await supabase.from("files").select("storage_path,file_name").eq("id", id).single();
+  const { supabase, user } = await ctx();
+  let { data: file } = (await supabase.from("files").select("storage_path,file_name,is_vault").eq("id", id).single()) as {
+    data: { storage_path: string; file_name: string; is_vault?: boolean } | null;
+  };
+  if (!file) {
+    // Colonne is_vault absente (migration 0003 non appliquée) : ancien schéma.
+    file = (await supabase.from("files").select("storage_path,file_name").eq("id", id).single()).data;
+  }
   if (!file) throw new Error("Fichier introuvable");
+  if (file.is_vault && !(await isUnlocked(user.id))) throw new Error("locked");
   const { data, error } = await supabase.storage
     .from("files")
-    .createSignedUrl(file.storage_path, 60, download ? { download: file.file_name } : undefined);
+    .createSignedUrl(file.storage_path, stream ? 3600 : 60, download ? { download: file.file_name } : undefined);
   if (error || !data) throw new Error("Lien indisponible");
   return data.signedUrl;
 }
@@ -90,6 +99,8 @@ export async function createShare(fileId: string, days: number) {
   checkId(fileId);
   if (![1, 7, 30].includes(days)) throw new Error("Durée invalide");
   const { supabase, user } = await ctx();
+  const { data: target } = await supabase.from("files").select("is_vault").eq("id", fileId).maybeSingle();
+  if (target?.is_vault) throw new Error("Un fichier du coffre-fort ne peut pas être partagé");
   const token = randomBytes(32).toString("base64url");
   const token_hash = createHash("sha256").update(token).digest("hex");
   const expires_at = new Date(Date.now() + days * 86_400_000).toISOString();
@@ -110,4 +121,9 @@ export async function revokeShare(id: string) {
   await supabase.from("share_links").update({ revoked_at: new Date().toISOString() }).eq("id", id);
   await logActivity(supabase, user, "unshare", id);
   revalidatePath("/shares");
+}
+
+export async function logUserProfile() {
+  const { supabase, user } = await ctx();
+  await logActivity(supabase, user, "profile");
 }

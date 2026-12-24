@@ -13,6 +13,9 @@ const COLS = "id,file_name,file_type,category,file_size,storage_path,is_favorite
 
 export async function loadFiles(): Promise<DbFile[]> {
   const { supabase } = await requireUser();
-  const { data } = await supabase.from("files").select(COLS).order("created_at", { ascending: false }).limit(1000);
-  return (data ?? []) as DbFile[];
+  const res = await supabase.from("files").select(COLS + ",is_vault").order("created_at", { ascending: false }).limit(1000);
+  if (!res.error) return (res.data ?? []) as unknown as DbFile[];
+  // Colonne is_vault absente (migration 0003 pas encore appliquée) : on retombe sur l'ancien schéma.
+  const old = await supabase.from("files").select(COLS).order("created_at", { ascending: false }).limit(1000);
+  return ((old.data ?? []) as unknown as DbFile[]).map((x) => ({ ...x, is_vault: false }));
 }

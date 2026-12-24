@@ -45,17 +45,22 @@ export async function loadAdminData() {
   return { users, files: list, emailOf, shares: shares ?? 0 };
 }
 
-export type Maintenance = { enabled: boolean; message: string; available: boolean };
+export type SiteStatus = "online" | "maintenance" | "progress" | "unavailable";
+export const STATUSES: SiteStatus[] = ["online", "maintenance", "progress", "unavailable"];
+export type Maintenance = { enabled: boolean; status: SiteStatus; message: string; available: boolean; updatedAt: string | null };
 
 export async function readMaintenance(): Promise<Maintenance> {
+  const none: Maintenance = { enabled: false, status: "online", message: "", available: false, updatedAt: null };
   try {
     const admin = createAdmin();
-    const { data, error } = await admin.from("site_settings").select("value").eq("key", "maintenance").maybeSingle();
-    if (error) return { enabled: false, message: "", available: false };
-    const v = (data?.value ?? {}) as { enabled?: boolean; message?: string };
-    return { enabled: Boolean(v.enabled), message: v.message ?? "", available: true };
+    const { data, error } = await admin.from("site_settings").select("value,updated_at").eq("key", "maintenance").maybeSingle();
+    if (error) return none;
+    const v = (data?.value ?? {}) as { enabled?: boolean; status?: string; message?: string };
+    // Compatibilité : l'ancien format n'avait que "enabled".
+    const status: SiteStatus = STATUSES.includes(v.status as SiteStatus) ? (v.status as SiteStatus) : v.enabled ? "maintenance" : "online";
+    return { enabled: status !== "online", status, message: v.message ?? "", available: true, updatedAt: data?.updated_at ?? null };
   } catch {
-    return { enabled: false, message: "", available: false };
+    return none;
   }
 }
 

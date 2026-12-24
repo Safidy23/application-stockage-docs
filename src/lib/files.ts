@@ -13,6 +13,7 @@ export type DbFile = {
   file_size: number;
   storage_path: string;
   is_favorite: boolean;
+  is_vault?: boolean;
   created_at: string;
   deleted_at: string | null;
 };

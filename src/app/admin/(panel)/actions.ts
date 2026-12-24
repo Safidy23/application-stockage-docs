@@ -66,14 +66,16 @@ export async function adminRevokeShare(id: string) {
   refresh();
 }
 
-export async function adminSetMaintenance(enabled: boolean, message: string) {
+export async function adminSetMaintenance(status: string, message: string) {
   const { admin, user } = await requireAdmin();
+  const allowed = ["online", "maintenance", "progress", "unavailable"];
+  if (!allowed.includes(status)) throw new Error("État invalide");
   const clean = message.trim().slice(0, 500);
   const { error } = await admin.from("site_settings").upsert({
-    key: "maintenance", value: { enabled, message: clean }, updated_at: new Date().toISOString(),
+    key: "maintenance", value: { enabled: status !== "online", status, message: clean }, updated_at: new Date().toISOString(),
   });
   if (error) throw new Error("Enregistrement impossible");
-  await logActivity(admin, user, "admin.maintenance", enabled ? "on" : "off");
+  await logActivity(admin, user, "admin.maintenance", status);
   refresh();
 }
 

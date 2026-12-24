@@ -1,34 +1,32 @@
-import { DemoNotice, PageHeader } from "@/components/layout/page-header";
+import { logUserProfile } from "@/app/(dashboard)/actions";
+import { ProfileForms } from "@/components/admin/profile-forms";
+import { PageHeader } from "@/components/layout/page-header";
+import { QUOTA_BYTES } from "@/lib/files";
+import { formatSize } from "@/lib/format";
+import { getT } from "@/lib/i18n-server";
+import { loadFiles, requireUser } from "@/lib/queries";
 
-export const metadata = { title: "Paramètres · SafeBox" };
+export const metadata = { title: "SafeBox" };
 
-function Field({ label, type = "text", ph }: { label: string; type?: string; ph?: string }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] text-muted">{label}</span>
-      <input type={type} placeholder={ph} className="h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none" />
-    </label>
-  );
-}
-
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const { t } = await getT();
+  const { user } = await requireUser();
+  const used = (await loadFiles()).filter((f) => !f.deleted_at).reduce((s, f) => s + f.file_size, 0);
+  const pct = Math.min(100, (used / QUOTA_BYTES) * 100);
   return (
     <>
-      <PageHeader title="Paramètres" description="Profil et sécurité du compte." />
-      <DemoNotice />
-      <div className="max-w-xl space-y-6">
-        <section className="space-y-4 rounded-lg border border-line bg-surface p-5">
-          <h2 className="font-medium">Profil</h2>
-          <Field label="Nom affiché" ph="Votre nom" />
-          <Field label="Adresse e-mail" type="email" ph="vous@exemple.com" />
-          <button className="h-9 rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-soft">Enregistrer</button>
-        </section>
-        <section className="space-y-4 rounded-lg border border-line bg-surface p-5">
-          <h2 className="font-medium">Mot de passe</h2>
-          <Field label="Nouveau mot de passe" type="password" />
-          <button className="h-9 rounded-md border border-line px-4 hover:bg-surface-2">Mettre à jour</button>
-        </section>
+      <PageHeader title={t("nav_settings")} description={t("p_settings_d")} />
+      <div className="mb-6 max-w-xl rounded-lg border border-line bg-surface p-5">
+        <div className="flex items-baseline justify-between">
+          <p className="text-muted">{t("usedSpace")}</p>
+          <p className="tabular-nums text-muted">{formatSize(used)} / {formatSize(QUOTA_BYTES)}</p>
+        </div>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-line" role="progressbar"
+          aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={t("usedSpace")}>
+          <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        </div>
       </div>
+      <ProfileForms email={user.email ?? ""} name={(user.user_metadata?.display_name as string | undefined) ?? ""} onSaved={logUserProfile} />
     </>
   );
 }

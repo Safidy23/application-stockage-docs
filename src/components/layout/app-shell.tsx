@@ -106,12 +106,12 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
             <ShieldCheck size={20} className="text-accent" strokeWidth={1.75} />
             <span className="font-semibold tracking-tight">SafeBox</span>
           </Link>
-          <label className="relative hidden max-w-xs flex-1 lg:block">
+          <form action="/files" role="search" className="relative hidden max-w-xs flex-1 lg:block">
             <span className="sr-only">{t("search")}</span>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input type="search" placeholder={t("searchFile")}
+            <input type="search" name="q" placeholder={t("searchFile")}
               className="h-9 w-full rounded-md border border-line bg-surface pl-9 pr-3 text-[13.5px] placeholder:text-muted focus:border-accent focus:outline-none" />
-          </label>
+          </form>
           <div className="ml-auto flex items-center gap-2">
             <div className="hidden lg:block"><Preferences /></div>
             <div className="hidden lg:block"><UploadButton /></div>

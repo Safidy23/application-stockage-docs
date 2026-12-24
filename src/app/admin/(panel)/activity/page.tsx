@@ -3,17 +3,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { requireAdmin } from "@/lib/admin";
 import { formatDateTime } from "@/lib/format";
 import { getT } from "@/lib/i18n-server";
-import type { Key } from "@/lib/i18n";
+import { labelKey } from "@/lib/activity-labels";
 
 export const metadata = { title: "Journal d'activité · Administration" };
-
-const labelKey: Record<string, Key> = {
-  upload: "act_upload", login: "act_login", register: "act_register", share: "act_share", unshare: "act_unshare",
-  trash: "act_trash", restore: "act_restore", delete: "act_delete", rename: "act_rename",
-  "admin.delete_file": "act_admin_delete_file", "admin.delete_user": "act_admin_delete_user",
-  "admin.suspend": "act_admin_suspend", "admin.reactivate": "act_admin_reactivate",
-  "admin.revoke_share": "act_admin_revoke", "admin.maintenance": "act_admin_maintenance", "admin.profile": "act_admin_profile",
-};
 
 export default async function AdminActivity({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
   const { t, lang } = await getT();

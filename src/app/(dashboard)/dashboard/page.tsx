@@ -12,8 +12,9 @@ export const metadata = { title: "SafeBox" };
 
 export default async function DashboardPage() {
   const { t } = await getT();
-  const files = (await loadFiles()).filter((f) => !f.deleted_at);
-  const used = files.reduce((s, f) => s + f.file_size, 0);
+  const all = (await loadFiles()).filter((f) => !f.deleted_at);
+  const files = all.filter((f) => !f.is_vault);
+  const used = all.reduce((s, f) => s + f.file_size, 0);
   const pct = Math.min(100, (used / QUOTA_BYTES) * 100);
   const byType = new Map<Category, number>();
   files.forEach((f) => byType.set(f.category, (byType.get(f.category) ?? 0) + 1));

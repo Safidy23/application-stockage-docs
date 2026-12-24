@@ -8,6 +8,7 @@ import {
   ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { Avatar } from "@/components/avatar";
 import { useApp } from "@/components/providers";
 import { Preferences } from "@/components/preferences";
 import type { Key } from "@/lib/i18n";
@@ -24,7 +25,7 @@ const nav: { href: string; key: Key; icon: LucideIcon }[] = [
 
 const isActive = (pathname: string, href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
 
-function Sidebar({ email, onNavigate, onLogout }: { email: string; onNavigate?: () => void; onLogout: () => void }) {
+function Sidebar({ email, avatar, onNavigate, onLogout }: { email: string; avatar?: string | null; onNavigate?: () => void; onLogout: () => void }) {
   const pathname = usePathname();
   const { t } = useApp();
   return (
@@ -53,9 +54,7 @@ function Sidebar({ email, onNavigate, onLogout }: { email: string; onNavigate?: 
 
       <div className="mt-auto border-t border-line pt-4">
         <div className="flex items-center gap-3 px-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase">
-            {email.slice(0, 2)}
-          </div>
+          <Avatar src={avatar} label={email} className="h-8 w-8 text-xs" />
           <div className="min-w-0">
             <p className="truncate text-[13px]">{email}</p>
             <p className="text-xs text-muted">{t("a_role")}</p>
@@ -70,7 +69,7 @@ function Sidebar({ email, onNavigate, onLogout }: { email: string; onNavigate?: 
   );
 }
 
-export function AdminShell({ email, name, children }: { email: string; name: string; children: React.ReactNode }) {
+export function AdminShell({ email, name, avatar, children }: { email: string; name: string; avatar?: string | null; children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useApp();
   const [open, setOpen] = useState(false);
@@ -84,7 +83,7 @@ export function AdminShell({ email, name, children }: { email: string; name: str
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[250px_1fr]">
       <aside className="sticky top-0 hidden h-screen border-r border-line bg-surface lg:block">
-        <Sidebar email={email} onLogout={logout} />
+        <Sidebar email={email} avatar={avatar} onLogout={logout} />
       </aside>
 
       {open && (
@@ -93,7 +92,7 @@ export function AdminShell({ email, name, children }: { email: string; name: str
           <aside className="absolute left-0 top-0 h-full w-64 border-r border-line bg-surface">
             <button aria-label={t("closeMenu")} onClick={() => setOpen(false)}
               className="absolute right-3 top-4 rounded p-1 text-muted hover:text-fg"><X size={18} /></button>
-            <Sidebar email={email} onNavigate={() => setOpen(false)} onLogout={logout} />
+            <Sidebar email={email} avatar={avatar} onNavigate={() => setOpen(false)} onLogout={logout} />
           </aside>
         </div>
       )}
@@ -111,8 +110,8 @@ export function AdminShell({ email, name, children }: { email: string; name: str
             </Link>
             <Preferences />
             <Link href="/admin/profile" title={`${t("profile")} · ${name}`} aria-label={t("profile")}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase hover:border-accent">
-              {(name || email).slice(0, 2)}
+              className="rounded-full hover:ring-1 hover:ring-accent">
+              <Avatar src={avatar} label={name || email} />
             </Link>
           </div>
         </header>

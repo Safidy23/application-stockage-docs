@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/layout/app-shell";
+import { avatarUrl } from "@/lib/avatar";
 import { requireUser } from "@/lib/queries";
 import { supabaseConfigured } from "@/lib/supabase/server";
 
@@ -15,6 +16,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </main>
     );
   }
-  const { user } = await requireUser();
-  return <AppShell email={user.email ?? "??"}>{children}</AppShell>;
+  const { user, supabase } = await requireUser();
+  return <AppShell email={user.email ?? "??"} avatar={await avatarUrl(supabase, user)}>{children}</AppShell>;
 }

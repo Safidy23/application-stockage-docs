@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LogOut, Menu, Search, X, ShieldCheck } from "lucide-react";
 import { UploadButton } from "@/components/files/uploader";
 import { Preferences } from "@/components/preferences";
+import { Avatar } from "@/components/avatar";
 import { useApp } from "@/components/providers";
 import { createClient } from "@/lib/supabase/client";
 import { BottomNav } from "./bottom-nav";
@@ -50,7 +51,7 @@ function Sidebar({ onNavigate, footer }: { onNavigate?: () => void; footer?: Rea
   );
 }
 
-export function AppShell({ children, email }: { children: React.ReactNode; email: string }) {
+export function AppShell({ children, email, avatar }: { children: React.ReactNode; email: string; avatar?: string | null }) {
   const pathname = usePathname();
   const { t } = useApp();
   const [open, setOpen] = useState(false);
@@ -63,9 +64,7 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
   const drawerFooter = (
     <div className="mt-auto space-y-3 border-t border-line pt-4 pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-center gap-3 px-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase">
-          {email.slice(0, 2)}
-        </div>
+        <Avatar src={avatar} label={email} />
         <p className="min-w-0 truncate text-[13px]">{email}</p>
       </div>
       <div className="px-3"><Preferences /></div>
@@ -115,10 +114,7 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
           <div className="ml-auto flex items-center gap-2">
             <div className="hidden lg:block"><Preferences /></div>
             <div className="hidden lg:block"><UploadButton /></div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase"
-              title={email}>
-              {email.slice(0, 2)}
-            </div>
+            <Link href="/settings" title={email} aria-label={t("nav_settings")}><Avatar src={avatar} label={email} /></Link>
             <button aria-label={t("logout")} title={t("logout")} onClick={logout}
               className="hidden h-9 w-9 items-center justify-center rounded text-muted hover:text-fg lg:flex">
               <LogOut size={17} />

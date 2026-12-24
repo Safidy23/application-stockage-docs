@@ -4,11 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useApp } from "@/components/providers";
+import { PhotoEditor } from "@/components/photo-editor";
 
 const input = "h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none disabled:opacity-60";
 const primary = "h-9 rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-soft disabled:opacity-60";
 
-export function ProfileForms({ email, name, onSaved, wide = false, since, role }: { email: string; name: string; onSaved: () => Promise<void>; wide?: boolean; since?: string; role?: string }) {
+export function ProfileForms({ email, name, onSaved, wide = false, since, role, userId, avatar }: { email: string; name: string; onSaved: () => Promise<void>; wide?: boolean; since?: string; role?: string; userId: string; avatar: string | null }) {
   const { t, toast } = useApp();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -42,9 +43,15 @@ export function ProfileForms({ email, name, onSaved, wide = false, since, role }
 
   return (
     <div className={wide ? "grid w-full gap-6 lg:grid-cols-3" : "max-w-xl space-y-6"}>
+      {!wide && (
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <h3 className="mb-4 text-center font-medium">{t("a_photo")}</h3>
+          <PhotoEditor userId={userId} label={name || email} src={avatar} onSaved={onSaved} />
+        </section>
+      )}
       {wide && (
         <aside className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface p-6 text-center lg:row-span-2">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full border border-line bg-surface-2 text-2xl font-medium uppercase">{(name || email).slice(0, 2)}</div>
+                    <PhotoEditor userId={userId} label={name || email} src={avatar} onSaved={onSaved} />
           <p className="font-medium">{name || email}</p>
           <p className="break-all text-[13px] text-muted">{email}</p>
           {role && <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted">{role}</span>}

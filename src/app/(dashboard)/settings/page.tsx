@@ -4,13 +4,15 @@ import { PageHeader } from "@/components/layout/page-header";
 import { QUOTA_BYTES } from "@/lib/files";
 import { formatSize } from "@/lib/format";
 import { getT } from "@/lib/i18n-server";
+import { avatarUrl } from "@/lib/avatar";
 import { loadFiles, requireUser } from "@/lib/queries";
 
 export const metadata = { title: "SafeBox" };
 
 export default async function SettingsPage() {
   const { t } = await getT();
-  const { user } = await requireUser();
+  const { user, supabase } = await requireUser();
+  const avatar = await avatarUrl(supabase, user);
   const used = (await loadFiles()).filter((f) => !f.deleted_at).reduce((s, f) => s + f.file_size, 0);
   const pct = Math.min(100, (used / QUOTA_BYTES) * 100);
   return (
@@ -26,7 +28,7 @@ export default async function SettingsPage() {
           <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
         </div>
       </div>
-      <ProfileForms email={user.email ?? ""} name={(user.user_metadata?.display_name as string | undefined) ?? ""} onSaved={logUserProfile} />
+      <ProfileForms email={user.email ?? ""} name={(user.user_metadata?.display_name as string | undefined) ?? ""} onSaved={logUserProfile} userId={user.id} avatar={avatar} />
     </>
   );
 }

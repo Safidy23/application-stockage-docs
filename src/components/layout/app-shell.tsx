@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LogOut, Menu, Search, X, ShieldCheck } from "lucide-react";
 import { UploadButton } from "@/components/files/uploader";
 import { Preferences } from "@/components/preferences";
+import { MessageListener } from "@/components/messages/listener";
 import { Avatar } from "@/components/avatar";
 import { useApp } from "@/components/providers";
 import { createClient } from "@/lib/supabase/client";
@@ -51,7 +52,7 @@ function Sidebar({ onNavigate, footer }: { onNavigate?: () => void; footer?: Rea
   );
 }
 
-export function AppShell({ children, email, avatar }: { children: React.ReactNode; email: string; avatar?: string | null }) {
+export function AppShell({ children, email, avatar, userId }: { children: React.ReactNode; email: string; avatar?: string | null; userId: string }) {
   const pathname = usePathname();
   const { t } = useApp();
   const [open, setOpen] = useState(false);
@@ -77,6 +78,7 @@ export function AppShell({ children, email, avatar }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
+      <MessageListener userId={userId} />
       <aside className="sticky top-0 hidden h-screen border-r border-line bg-surface lg:block">
         <Sidebar />
       </aside>

@@ -17,5 +17,5 @@ export default async function DashboardLayout({ children }: { children: React.Re
     );
   }
   const { user, supabase } = await requireUser();
-  return <AppShell email={user.email ?? "??"} avatar={await avatarUrl(supabase, user)}>{children}</AppShell>;
+  return <AppShell email={user.email ?? "??"} avatar={await avatarUrl(supabase, user)} userId={user.id}>{children}</AppShell>;
 }

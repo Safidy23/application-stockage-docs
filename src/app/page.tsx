@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DevFooter } from "@/components/dev-footer";
 import { ShieldCheck, Lock, FolderTree, Smartphone } from "lucide-react";
 import { Dropzone } from "@/components/landing/dropzone";
 import { Preferences } from "@/components/preferences";
@@ -62,7 +63,7 @@ export default async function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-line py-6 text-center text-xs text-muted">© 2026 SafeBox</footer>
+      <DevFooter className="border-t border-line py-6" />
     </div>
   );
 }

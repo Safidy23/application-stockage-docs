@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Files, FileText, Music, Image as ImageIcon, Video,
-  Lock, Star, Trash2, History, Settings, Share2, MessageSquare, type LucideIcon,
+  Lock, Star, Trash2, History, Settings, Share2, MessageSquare, Users, UsersRound, type LucideIcon,
 } from "lucide-react";
 import type { Key } from "@/lib/i18n";
 
@@ -14,6 +14,8 @@ export const mainNav: NavItem[] = [
   { href: "/images", key: "nav_images", icon: ImageIcon },
   { href: "/videos", key: "nav_videos", icon: Video },
   { href: "/messages", key: "nav_messages", icon: MessageSquare },
+  { href: "/friends", key: "nav_friends", icon: Users },
+  { href: "/groups", key: "nav_groups", icon: UsersRound },
   { href: "/vault", key: "nav_vault", icon: Lock },
 ];
 

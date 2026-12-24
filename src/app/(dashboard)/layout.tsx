@@ -1,3 +1,4 @@
+import { DevFooter } from "@/components/dev-footer";
 import { AppShell } from "@/components/layout/app-shell";
 import { avatarUrl } from "@/lib/avatar";
 import { requireUser } from "@/lib/queries";
@@ -17,5 +18,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     );
   }
   const { user, supabase } = await requireUser();
-  return <AppShell email={user.email ?? "??"} avatar={await avatarUrl(supabase, user)} userId={user.id}>{children}</AppShell>;
+  return <AppShell email={user.email ?? "??"} avatar={await avatarUrl(supabase, user)} userId={user.id}>
+      {children}
+      <DevFooter className="mt-12 border-t border-line pt-6" />
+    </AppShell>;
 }

@@ -45,6 +45,14 @@ export async function proxy(request: NextRequest) {
   const isAdminUser = data.user?.app_metadata?.role === "admin";
   const isAdminArea = path.startsWith("/admin");
 
+  // Si Supabase renvoie le code de confirmation sur la racine (URL de redirection non listée),
+  // on le fait traiter par la route de confirmation.
+  if ((path === "/" || path === "/login") && request.nextUrl.searchParams.has("code")) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/auth/callback";
+    return NextResponse.redirect(to);
+  }
+
   // Mode maintenance : tout le site est fermé sauf la connexion (pour que l'administrateur
   // puisse se connecter) et l'espace administrateur.
   const maintenanceExempt = isAdminArea || ["/maintenance", "/login", "/auth/callback"].includes(path);

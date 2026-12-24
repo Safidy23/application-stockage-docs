@@ -63,7 +63,7 @@ export function AuthForm({ mode, next, children }: { mode: Mode; next: string; c
         window.location.assign(next);
         return;
       } else {
-        const m = "Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous.";
+        const m = "Compte créé. Ouvrez le lien reçu par e-mail : vous serez connecté automatiquement.";
         setInfo(m);
         toast.success(m);
       }

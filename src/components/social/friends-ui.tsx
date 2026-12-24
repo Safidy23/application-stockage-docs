@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, MessageSquare, UserMinus, UserPlus, X } from "lucide-react";
 import { useApp } from "@/components/providers";
-import { removeFriendship, requestFriend, respondFriend } from "@/app/(dashboard)/social-actions";
+import { Avatar } from "@/components/avatar";
+import type { Person } from "@/lib/people";
+import { removeFriendship, requestFriend, requestFriendById, respondFriend } from "@/app/(dashboard)/social-actions";
 
 export function AddFriend() {
   const { t, toast } = useApp();
@@ -74,6 +76,67 @@ export function FriendActions({ friendshipId, otherId, cancel = false }: { frien
         }} className={`${iconBtn} text-danger`}>
         <UserMinus size={15} />{cancel && <span>{t("fr_cancel")}</span>}
       </button>
+    </div>
+  );
+}
+
+export type DirectoryPerson = Person & { rel: "none" | "friend" | "outgoing" | "incoming"; friendshipId?: string };
+
+// Toutes les personnes inscrites, visibles sans recherche, avec un simple filtre facultatif.
+export function Directory({ people }: { people: DirectoryPerson[] }) {
+  const { t, toast } = useApp();
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [pending, start] = useTransition();
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const shown = people.filter((p) => !q.trim() || (p.label + " " + p.email).toLowerCase().includes(q.trim().toLowerCase()));
+
+  const add = (id: string) => start(async () => {
+    const r = await requestFriendById(id).catch(() => null);
+    if (r?.ok) { setSent((s) => new Set(s).add(id)); toast.success(r.accepted ? t("fr_accepted") : t("fr_sent")); router.refresh(); }
+    else toast.error(r?.error === "already" ? t("fr_already") : r?.error === "pending" ? t("fr_pending") : t("actionFailed"));
+  });
+  const accept = (fid: string) => start(async () => {
+    const r = await respondFriend(fid, true).catch(() => null);
+    if (r?.ok) { toast.success(t("fr_accepted")); router.refresh(); } else toast.error(t("actionFailed"));
+  });
+
+  return (
+    <div>
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fr_filter")} aria-label={t("fr_filter")}
+        className="mb-3 h-10 w-full rounded-md border border-line bg-surface px-3 focus:border-accent focus:outline-none" />
+      {shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-line py-10 text-center text-muted">{t("fr_noPeople")}</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+          {shown.map((p) => {
+            const rel = sent.has(p.id) && p.rel === "none" ? "outgoing" : p.rel;
+            return (
+              <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <Avatar src={p.avatar} label={p.label} className="h-10 w-10 text-xs" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{p.label}</p>
+                  <p className="truncate text-[13px] text-muted">{p.email}</p>
+                </div>
+                {rel === "friend" && (
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted">{t("fr_isFriend")}</span>
+                    <Link href={`/messages?with=${p.id}`} className={iconBtn}><MessageSquare size={15} /><span className="hidden sm:inline">{t("fr_message")}</span></Link>
+                  </div>
+                )}
+                {rel === "outgoing" && <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted">{t("fr_sent")}</span>}
+                {rel === "incoming" && p.friendshipId && (
+                  <button disabled={pending} onClick={() => accept(p.friendshipId!)} className={`${iconBtn} border-accent text-accent`}><Check size={15} />{t("fr_accept")}</button>
+                )}
+                {rel === "none" && (
+                  <button disabled={pending} onClick={() => add(p.id)}
+                    className="flex h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-medium text-on-accent transition-transform hover:bg-accent-soft active:scale-95 disabled:opacity-60"><UserPlus size={15} />{t("fr_addShort")}</button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

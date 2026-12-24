@@ -31,6 +31,21 @@ export async function requestFriend(email: string) {
   const { data: p, error } = await admin.from("profiles").select("id").ilike("email", e.replace(/[%_]/g, "\\$&")).limit(1).maybeSingle();
   if (error) return { ok: false as const, error: "missing" as const };
   if (!p) return { ok: false as const, error: "notfound" as const };
+  return sendRequest(admin, user.id, p.id);
+}
+
+// Même demande, depuis la liste des personnes inscrites.
+export async function requestFriendById(targetId: string) {
+  const { user, admin } = await ctx();
+  if (!uuid.test(targetId)) return { ok: false as const, error: "notfound" as const };
+  const { data } = await admin.auth.admin.getUserById(targetId);
+  if (!data.user || data.user.app_metadata?.role === "admin") return { ok: false as const, error: "notfound" as const };
+  return sendRequest(admin, user.id, targetId);
+}
+
+async function sendRequest(admin: Admin, me: string, target: string) {
+  const user = { id: me };
+  const p = { id: target };
   if (p.id === user.id) return { ok: false as const, error: "self" as const };
 
   const existing = await friendshipOf(admin, user.id, p.id);

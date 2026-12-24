@@ -57,3 +57,22 @@ export async function loadGroups(gid?: string) {
   }
   return { available: true as const, me: user.id, groups, active, thread, members: people };
 }
+
+// Annuaire des personnes inscrites (hors administrateurs, comptes suspendus ou non confirmés).
+export async function loadDirectory(me: string): Promise<Person[]> {
+  const admin = createAdmin();
+  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+  const now = Date.now();
+  const users = (data?.users ?? []).filter((u) =>
+    u.id !== me && u.email && u.email_confirmed_at && u.app_metadata?.role !== "admin"
+    && !(u.banned_until && new Date(u.banned_until).getTime() > now));
+  const withPhoto = users.filter((u) => u.user_metadata?.avatar_v);
+  const signed = withPhoto.length
+    ? (await admin.storage.from("files").createSignedUrls(withPhoto.map((u) => `${u.id}/avatar.jpg`), 3600)).data ?? []
+    : [];
+  const photo = new Map(withPhoto.map((u, i) => [u.id, signed[i]?.signedUrl ?? null]));
+  return users.map((u) => ({
+    id: u.id, email: u.email ?? "", avatar: photo.get(u.id) ?? null,
+    label: ((u.user_metadata?.display_name as string | undefined) || u.email || "?").slice(0, 80),
+  })).sort((a, b) => a.label.localeCompare(b.label));
+}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, LockOpen, ShieldCheck } from "lucide-react";
 import { useApp } from "@/components/providers";
+import { PasswordInput } from "@/components/password-input";
 import { changeVaultCode, lockVault, setupVault, unlockVault, type VaultState } from "@/app/(dashboard)/vault-actions";
 
 const IDLE_MS = 5 * 60 * 1000;
@@ -63,8 +64,8 @@ export function VaultGate({ state, unavailable, children }: { state: VaultState 
             if (r.ok) { toast.success(t("v_created")); setMsg(null); router.refresh(); } else setMsg(t("actionFailed"));
           });
         }}>
-          <input name="code" type="password" autoComplete="new-password" placeholder={t("v_code")} required className={input} />
-          <input name="confirm" type="password" autoComplete="new-password" placeholder={t("v_confirm")} required className={input} />
+          <PasswordInput name="code" autoComplete="new-password" placeholder={t("v_code")} required className={input} />
+          <PasswordInput name="confirm" autoComplete="new-password" placeholder={t("v_confirm")} required className={input} />
           {msg && <p role="alert" className="text-danger">{msg}</p>}
           <button disabled={pending} className={primary}>{t("v_create")}</button>
         </form>
@@ -91,7 +92,7 @@ export function VaultGate({ state, unavailable, children }: { state: VaultState 
             else setMsg(t("v_wrong"));
           });
         }}>
-          <input name="code" type="password" autoComplete="current-password" placeholder={t("v_code")} required
+          <PasswordInput name="code" autoComplete="current-password" placeholder={t("v_code")} required
             disabled={waiting} className={input} />
           {waiting && <p role="alert" className="text-danger">{t("v_tooMany")} {state.retryInMinutes} {t("v_minutes")}.</p>}
           {msg && !waiting && <p role="alert" className="text-danger">{msg}</p>}
@@ -126,8 +127,8 @@ export function VaultGate({ state, unavailable, children }: { state: VaultState 
             else toast.error(r.error === "wrong" ? t("v_wrong") : r.error === "short" ? t("v_shortCode") : t("actionFailed"));
           });
         }}>
-          <input name="old" type="password" autoComplete="current-password" placeholder={t("a_currentPwd")} required className={input} />
-          <input name="next" type="password" autoComplete="new-password" placeholder={t("a_newPwd")} required className={input} />
+          <PasswordInput name="old" autoComplete="current-password" placeholder={t("a_currentPwd")} required className={input} />
+          <PasswordInput name="next" autoComplete="new-password" placeholder={t("a_newPwd")} required className={input} />
           <button disabled={pending} className="h-11 rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-soft disabled:opacity-60">{t("save")}</button>
         </form>
       )}

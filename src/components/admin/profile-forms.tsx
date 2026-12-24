@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useApp } from "@/components/providers";
+import { PasswordInput } from "@/components/password-input";
 import { PhotoEditor } from "@/components/photo-editor";
 
 const input = "h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none disabled:opacity-60";
@@ -74,11 +75,11 @@ export function ProfileForms({ email, name, onSaved, wide = false, since, role, 
       <form onSubmit={changePassword} className="space-y-4 rounded-lg border border-line bg-surface p-5 lg:col-span-2">
         <h3 className="font-medium">{t("a_changePwd")}</h3>
         <label className="block"><span className="mb-1.5 block text-[13px] text-muted">{t("a_currentPwd")}</span>
-          <input name="current" type="password" autoComplete="current-password" required className={input} /></label>
+          <PasswordInput name="current" autoComplete="current-password" required className={input} /></label>
         <label className="block"><span className="mb-1.5 block text-[13px] text-muted">{t("a_newPwd")}</span>
-          <input name="next" type="password" autoComplete="new-password" required minLength={8} className={input} /></label>
+          <PasswordInput name="next" autoComplete="new-password" required minLength={8} className={input} /></label>
         <label className="block"><span className="mb-1.5 block text-[13px] text-muted">{t("a_confirmPwd")}</span>
-          <input name="confirm" type="password" autoComplete="new-password" required className={input} /></label>
+          <PasswordInput name="confirm" autoComplete="new-password" required className={input} /></label>
         <button disabled={busy} className={primary}>{t("save")}</button>
       </form>
     </div>

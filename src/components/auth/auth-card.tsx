@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PasswordInput } from "@/components/password-input";
 import { ShieldCheck } from "lucide-react";
 import { Preferences } from "@/components/preferences";
 
@@ -24,14 +25,17 @@ export function AuthCard({ title, subtitle, children, footer }: {
   );
 }
 
+const field = "h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none";
+
 export function AuthField({ label, type = "text", name, autoComplete }: {
   label: string; type?: string; name: string; autoComplete?: string;
 }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-[13px] text-muted">{label}</span>
-      <input name={name} type={type} autoComplete={autoComplete} required
-        className="h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none" />
+      {type === "password"
+        ? <PasswordInput name={name} autoComplete={autoComplete} required className={field} />
+        : <input name={name} type={type} autoComplete={autoComplete} required className={field} />}
     </label>
   );
 }

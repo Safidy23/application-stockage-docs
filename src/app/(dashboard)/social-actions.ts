@@ -21,7 +21,6 @@ async function friendshipOf(admin: Admin, a: string, b: string) {
     .or(`and(requester_id.eq.${a},addressee_id.eq.${b}),and(requester_id.eq.${b},addressee_id.eq.${a})`).maybeSingle();
   return data as { id: string; requester_id: string; addressee_id: string; status: string } | null;
 }
-const areFriends = async (admin: Admin, a: string, b: string) => (await friendshipOf(admin, a, b))?.status === "accepted";
 
 // ---- Amis -----------------------------------------------------------------
 

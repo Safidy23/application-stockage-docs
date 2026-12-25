@@ -1,5 +1,6 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 
@@ -93,7 +94,7 @@ export async function createGroup(name: string, memberIds: string[]) {
   const n = String(name ?? "").trim().slice(0, 60);
   if (!n) return { ok: false as const, error: "name" as const };
   const ids = [...new Set((memberIds ?? []).filter((i) => uuid.test(i) && i !== user.id))].slice(0, 49);
-  for (const id of ids) if (!(await areFriends(admin, user.id, id))) return { ok: false as const, error: "notfriend" as const };
+  for (const id of ids) if (!(await registered(admin, id))) return { ok: false as const, error: "notfound" as const };
 
   const { data: g, error } = await admin.from("groups").insert({ name: n, owner_id: user.id }).select("id").single();
   if (error || !g) return { ok: false as const, error: "failed" as const };
@@ -106,6 +107,12 @@ export async function createGroup(name: string, memberIds: string[]) {
   return { ok: true as const, id: g.id as string };
 }
 
+// Toute personne inscrite peut être ajoutée à un groupe (pas seulement les amis).
+async function registered(admin: Admin, id: string) {
+  const { data } = await admin.from("profiles").select("id").eq("id", id).maybeSingle();
+  return Boolean(data);
+}
+
 async function ownerOf(admin: Admin, groupId: string, userId: string) {
   if (!uuid.test(groupId)) return false;
   const { data } = await admin.from("groups").select("owner_id").eq("id", groupId).maybeSingle();
@@ -115,7 +122,9 @@ async function ownerOf(admin: Admin, groupId: string, userId: string) {
 export async function addGroupMember(groupId: string, userId: string) {
   const { user, admin } = await ctx();
   if (!uuid.test(userId) || !(await ownerOf(admin, groupId, user.id))) return { ok: false as const };
-  if (!(await areFriends(admin, user.id, userId))) return { ok: false as const };
+  if (!(await registered(admin, userId))) return { ok: false as const };
+  const { count } = await admin.from("group_members").select("user_id", { count: "exact", head: true }).eq("group_id", groupId);
+  if ((count ?? 0) >= 50) return { ok: false as const };
   const { error } = await admin.from("group_members").insert({ group_id: groupId, user_id: userId, role: "member" });
   revalidatePath("/groups");
   return { ok: !error };
@@ -165,4 +174,38 @@ export async function toggleFollow(follow: boolean) {
     ? await supabase.from("dev_follows").upsert({ user_id: user.id })
     : await supabase.from("dev_follows").delete().eq("user_id", user.id);
   return { ok: !res.error };
+}
+
+// ---- Clé d'invitation ------------------------------------------------------
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sans 0/O/1/I pour éviter les confusions
+const newKey = () => Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+const normKey = (k: string) => String(k ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+// Le propriétaire génère (ou renouvelle) la clé, ou la désactive.
+export async function setGroupKey(groupId: string, mode: "generate" | "remove") {
+  const { user, admin } = await ctx();
+  if (!(await ownerOf(admin, groupId, user.id))) return { ok: false as const, error: "failed" as const };
+  const key = mode === "generate" ? newKey() : null;
+  const { error } = await admin.from("groups").update({ join_key: key }).eq("id", groupId);
+  if (error) return { ok: false as const, error: "missing" as const };
+  revalidatePath("/groups");
+  return { ok: true as const, key };
+}
+
+// Rejoindre un groupe avec sa clé.
+export async function joinGroup(rawKey: string) {
+  const { user, admin } = await ctx();
+  const key = normKey(rawKey);
+  if (key.length !== 12) return { ok: false as const, error: "bad" as const };
+  const { data: g, error } = await admin.from("groups").select("id").eq("join_key", key).maybeSingle();
+  if (error) return { ok: false as const, error: "missing" as const };
+  if (!g) return { ok: false as const, error: "bad" as const };
+  const { data: m } = await admin.from("group_members").select("user_id").eq("group_id", g.id).eq("user_id", user.id).maybeSingle();
+  if (m) return { ok: true as const, id: g.id as string, already: true as const };
+  const { count } = await admin.from("group_members").select("user_id", { count: "exact", head: true }).eq("group_id", g.id);
+  if ((count ?? 0) >= 50) return { ok: false as const, error: "full" as const };
+  const { error: e2 } = await admin.from("group_members").insert({ group_id: g.id, user_id: user.id, role: "member" });
+  if (e2) return { ok: false as const, error: "bad" as const };
+  revalidatePath("/groups");
+  return { ok: true as const, id: g.id as string, already: false as const };
 }

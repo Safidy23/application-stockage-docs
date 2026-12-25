@@ -5,7 +5,8 @@ import { GroupCreate } from "@/components/social/group-create";
 import { GroupThread } from "@/components/social/group-thread";
 import { formatDate } from "@/lib/format";
 import { getT } from "@/lib/i18n-server";
-import { loadFriends, loadGroups } from "@/lib/social";
+import { GroupJoin } from "@/components/social/group-join";
+import { loadDirectory, loadGroups } from "@/lib/social";
 
 export const metadata = { title: "SafeBox" };
 
@@ -13,7 +14,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const { t, lang } = await getT();
   const raw = (await searchParams).g;
   const gid = raw && /^[0-9a-f-]{36}$/i.test(raw) ? raw : undefined;
-  const [d, f] = await Promise.all([loadGroups(gid), loadFriends()]);
+  const d = await loadGroups(gid);
 
   if (!d.available) {
     return (
@@ -23,14 +24,15 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       </>
     );
   }
-  const friends = f.available ? f.friends.map((x) => x.person) : [];
+  const people = await loadDirectory(d.me).catch(() => []);
 
   return (
     <>
       <div className={d.active ? "hidden lg:block" : ""}><PageHeader title={t("nav_groups")} description={t("p_groups_d")} /></div>
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <aside className={`rounded-lg border border-line bg-surface ${d.active ? "hidden lg:block" : ""}`}>
-          <GroupCreate friends={friends} />
+          <GroupCreate friends={people} />
+          <GroupJoin />
           <ul className="divide-y divide-line border-t border-line">
             {d.groups.length === 0 && <li className="px-4 py-8 text-center text-muted">{t("gr_none")}</li>}
             {d.groups.map((g) => (
@@ -52,7 +54,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           </ul>
         </aside>
         {d.active ? (
-          <GroupThread key={d.active.id} me={d.me} group={d.active} initial={d.thread} members={d.members} addable={friends} />
+          <GroupThread key={d.active.id} me={d.me} group={d.active} initial={d.thread} members={d.members} addable={people} joinKey={d.joinKey} keysAvailable={d.keysAvailable} />
         ) : (
           <div className="hidden flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line py-24 text-center lg:flex">
             <Users size={28} className="text-muted" strokeWidth={1.5} />

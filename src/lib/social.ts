@@ -30,7 +30,7 @@ export async function loadGroups(gid?: string) {
   const mine = await supabase.from("group_members").select("group_id").eq("user_id", user.id);
   if (mine.error) return { available: false as const };
   const ids = ((mine.data ?? []) as { group_id: string }[]).map((m) => m.group_id);
-  if (ids.length === 0) return { available: true as const, me: user.id, groups: [] as GroupInfo[], active: null, thread: [] as GroupMsg[], members: [] as (Person & { role: string })[] };
+  if (ids.length === 0) return { available: true as const, me: user.id, groups: [] as GroupInfo[], active: null, thread: [] as GroupMsg[], members: [] as (Person & { role: string })[], joinKey: null as string | null, keysAvailable: true };
 
   const [{ data: gs }, { data: ms }, { data: msgs }] = await Promise.all([
     supabase.from("groups").select("id,name,owner_id").in("id", ids),
@@ -55,7 +55,14 @@ export async function loadGroups(gid?: string) {
     const map = await peopleOf(gm.map((m) => m.user_id));
     people = gm.flatMap((m) => { const p = map.get(m.user_id); return p ? [{ ...p, role: m.role }] : []; });
   }
-  return { available: true as const, me: user.id, groups, active, thread, members: people };
+  // La clé d'invitation n'est lue que pour le propriétaire du groupe affiché.
+  let joinKey: string | null = null;
+  let keysAvailable = true;
+  if (active && active.owner_id === user.id) {
+    const k = await createAdmin().from("groups").select("join_key").eq("id", active.id).maybeSingle();
+    if (k.error) keysAvailable = false; else joinKey = (k.data as { join_key: string | null } | null)?.join_key ?? null;
+  }
+  return { available: true as const, me: user.id, groups, active, thread, members: people, joinKey, keysAvailable };
 }
 
 // Annuaire des personnes inscrites (hors administrateurs, comptes suspendus ou non confirmés).

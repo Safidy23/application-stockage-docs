@@ -41,7 +41,7 @@ export function GroupCreate({ friends }: { friends: Person[] }) {
                     <input type="checkbox" checked={picked.has(f.id)} className="h-4 w-4 accent-[var(--accent)]"
                       onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(f.id); else n.delete(f.id); return n; })} />
                     <Avatar src={f.avatar} label={f.label} className="h-7 w-7 text-[10px]" />
-                    <span className="truncate">{f.label}</span>
+                    <span className="min-w-0"><span className="block truncate">{f.label}</span><span className="block truncate text-xs text-muted">{f.email}</span></span>
                   </label>
                 </li>
               ))}

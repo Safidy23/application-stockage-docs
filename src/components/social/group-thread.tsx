@@ -3,24 +3,27 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LogOut, Send, Trash2, UserPlus, UserMinus, Users } from "lucide-react";
+import { ArrowLeft, Copy, KeyRound, LogOut, RefreshCw, Send, Trash2, UserPlus, UserMinus, Users, X } from "lucide-react";
 import { Avatar } from "@/components/avatar";
 import { useApp } from "@/components/providers";
 import { createClient } from "@/lib/supabase/client";
 import type { Person } from "@/lib/people";
 import type { GroupMsg } from "@/lib/social";
-import { addGroupMember, deleteGroup, leaveGroup, removeGroupMember, sendGroupMessage } from "@/app/(dashboard)/social-actions";
+import { addGroupMember, deleteGroup, leaveGroup, removeGroupMember, sendGroupMessage, setGroupKey } from "@/app/(dashboard)/social-actions";
 
 type Member = Person & { role: string };
 
-export function GroupThread({ me, group, initial, members, addable }: {
+export function GroupThread({ me, group, initial, members, addable, joinKey, keysAvailable }: {
   me: string; group: { id: string; name: string; owner_id: string }; initial: GroupMsg[]; members: Member[]; addable: Person[];
+  joinKey: string | null; keysAvailable: boolean;
 }) {
   const { t, lang, toast } = useApp();
   const router = useRouter();
   const [msgs, setMsgs] = useState<GroupMsg[]>(initial);
   const [text, setText] = useState("");
   const [showMembers, setShowMembers] = useState(false);
+  const [q, setQ] = useState("");
+  const [key, setKey] = useState<string | null>(joinKey);
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
   const isOwner = group.owner_id === me;
@@ -60,7 +63,17 @@ export function GroupThread({ me, group, initial, members, addable }: {
   });
 
   const memberIds = new Set(members.map((m) => m.id));
-  const candidates = addable.filter((f) => !memberIds.has(f.id));
+  const k = q.trim().toLowerCase();
+  const candidates = addable.filter((f) => !memberIds.has(f.id) && (!k || (f.label + " " + f.email).toLowerCase().includes(k)));
+  const fmtKey = (v: string) => v.match(/.{1,4}/g)?.join("-") ?? v;
+  const changeKey = (mode: "generate" | "remove") => start(async () => {
+    const r = await setGroupKey(group.id, mode).catch(() => null);
+    if (r?.ok) setKey(r.key); else toast.error(r?.error === "missing" ? t("gr_keyMissing") : t("actionFailed"));
+  });
+  const copyKey = async () => {
+    if (!key) return;
+    try { await navigator.clipboard.writeText(fmtKey(key)); toast.success(t("gr_copied")); } catch { toast.error(t("actionFailed")); }
+  };
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -77,7 +90,7 @@ export function GroupThread({ me, group, initial, members, addable }: {
       </div>
 
       {showMembers && (
-        <div className="fade-in max-h-64 space-y-3 overflow-y-auto border-b border-line bg-bg p-3">
+        <div className="fade-in max-h-[60vh] space-y-3 overflow-y-auto border-b border-line bg-bg p-3">
           <ul className="space-y-1">
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 rounded-md px-1 py-1">
@@ -92,19 +105,46 @@ export function GroupThread({ me, group, initial, members, addable }: {
               </li>
             ))}
           </ul>
-          {isOwner && candidates.length > 0 && (
+          {isOwner && (
+            <div className="space-y-2 rounded-md border border-line p-3">
+              <p className="flex items-center gap-2 text-[13px] font-medium"><KeyRound size={14} />{t("gr_key")}</p>
+              {!keysAvailable ? <p className="text-[13px] text-muted">{t("gr_keyMissing")}</p> : key ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <code className="min-w-0 flex-1 truncate rounded-md border border-line bg-surface px-3 py-2 font-mono text-sm tracking-widest">{fmtKey(key)}</code>
+                    <button onClick={copyKey} aria-label={t("gr_keyCopy")} title={t("gr_keyCopy")} className="flex h-9 w-9 items-center justify-center rounded-md border border-line hover:bg-surface-2"><Copy size={15} /></button>
+                    <button disabled={pending} onClick={() => changeKey("generate")} aria-label={t("gr_keyNew")} title={t("gr_keyNew")} className="flex h-9 w-9 items-center justify-center rounded-md border border-line hover:bg-surface-2"><RefreshCw size={15} /></button>
+                    <button disabled={pending} onClick={() => changeKey("remove")} aria-label={t("gr_keyOff")} title={t("gr_keyOff")} className="flex h-9 w-9 items-center justify-center rounded-md border border-line text-danger hover:bg-surface-2"><X size={15} /></button>
+                  </div>
+                  <p className="text-xs text-muted">{t("gr_keyHint")}</p>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button disabled={pending} onClick={() => changeKey("generate")} className="flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-[13px] font-medium text-on-accent hover:bg-accent-soft"><KeyRound size={14} />{t("gr_keyGen")}</button>
+                  <p className="min-w-0 flex-1 text-xs text-muted">{t("gr_keyNone")}</p>
+                </div>
+              )}
+            </div>
+          )}
+          {isOwner && (
             <div>
               <p className="mb-1 text-[13px] text-muted">{t("gr_addMember")}</p>
-              <ul className="flex flex-wrap gap-2">
-                {candidates.map((f) => (
-                  <li key={f.id}>
-                    <button disabled={pending} onClick={() => act(() => addGroupMember(group.id, f.id), t("gr_added"))}
-                      className="flex items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 text-[13px] hover:bg-surface-2">
-                      <Avatar src={f.avatar} label={f.label} className="h-6 w-6 text-[9px]" /><UserPlus size={13} />{f.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fr_filter")} aria-label={t("fr_filter")}
+                className="mb-2 h-9 w-full rounded-md border border-line bg-surface px-3 text-[13px] focus:border-accent focus:outline-none" />
+              {candidates.length === 0 ? <p className="text-[13px] text-muted">{t("fr_noPeople")}</p> : (
+                <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-md border border-line">
+                  {candidates.map((f) => (
+                    <li key={f.id}>
+                      <button disabled={pending} onClick={() => act(() => addGroupMember(group.id, f.id), t("gr_added"))}
+                        className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2">
+                        <Avatar src={f.avatar} label={f.label} className="h-8 w-8 text-[10px]" />
+                        <span className="min-w-0 flex-1"><span className="block truncate">{f.label}</span><span className="block truncate text-xs text-muted">{f.email}</span></span>
+                        <UserPlus size={15} className="shrink-0 text-muted" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           <div className="flex justify-end">

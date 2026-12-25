@@ -162,6 +162,7 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
   const [picking, setPicking] = useState(false);
+  const sendingFile = useRef(false);
   const [staged, setStaged] = useState<PickFile | null>(null);
   const [fileCode, setFileCode] = useState("");
   const [locking, setLocking] = useState(false);
@@ -193,6 +194,10 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (p) => {
         const m = p.new as Msg;
         if (inThread(m)) upsert(m);
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (p) => {
+        const id = (p.old as { id?: string }).id;
+        if (id) setMsgs((cur) => cur.filter((x) => x.id !== id));
       })
       .subscribe();
     return () => { void supabase.removeChannel(ch); };
@@ -226,11 +231,14 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
 
   const sendAttachment = (f: PickFile, pw: string) => {
     if (pw && pw.length < 4) { toast.error(t("msg_codeShort")); return; }
+    if (sendingFile.current) return; // évite le double envoi (double clic ou double appui)
+    sendingFile.current = true;
     setStaged(null); setFileCode("");
     const tmp = optimistic({ attach_name: f.name, attach_size: f.size, transfer_id: "pending", attach_category: pw ? "pw:" : null });
     setMsgs((c) => [...c, tmp]);
     start(async () => {
       const r = await sendFile(partner.id, f.id, "", pw).catch(() => null);
+      sendingFile.current = false;
       if (r?.ok) {
         setMsgs((c) => {
           const real = c.find((x) => x.id === r.message.id);

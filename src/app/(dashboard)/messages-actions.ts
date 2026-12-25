@@ -113,6 +113,18 @@ export async function sendFile(recipientId: string, fileId: string, note: string
     if (!ins.error) await admin.from("transfers").delete().eq("id", id);
     return { ok: false as const, error: "failed" as const };
   }
+  // Envoi en double (double clic, nouvelle tentative) : on ne garde que le premier message identique.
+  const since = new Date(Date.now() - 20_000).toISOString();
+  const { data: dups } = await admin.from("messages").select("id,created_at,transfer_id")
+    .eq("sender_id", user.id).eq("recipient_id", recipientId).eq("attach_name", file.file_name)
+    .eq("attach_size", file.file_size).gte("created_at", since).order("id", { ascending: true });
+  const first = dups?.[0];
+  if (first && first.id !== (msg.data as Sent).id) {
+    await admin.from("messages").delete().eq("id", (msg.data as Sent).id);
+    await admin.from("transfers").delete().eq("id", id);
+    await admin.storage.from("transfers").remove([path]);
+    return { ok: true as const, message: { id: first.id, created_at: first.created_at } as Sent, transferId: first.transfer_id as string, name: file.file_name, size: file.file_size, category: file.category as string };
+  }
   await logActivity(supabase, user, "transfer.send", file.file_name);
   return { ok: true as const, message: msg.data as Sent, transferId: id, name: file.file_name, size: file.file_size, category: file.category as string };
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, CheckCheck, Download, FileText, Lock, Paperclip, Save, Send, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, Download, Eye, FileText, Lock, LockOpen, Paperclip, Save, Send, X } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { isLocked, lockText, unlockText, MAX_LOCKED_CHARS } from "@/lib/lock";
 import { PasswordInput } from "@/components/password-input";
@@ -50,30 +50,67 @@ function Picker({ onPick, onClose }: { onPick: (f: PickFile) => void; onClose: (
   );
 }
 
+const MIME: Record<string, string> = {
+  pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+  mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", txt: "text/plain",
+};
+
+// Document verrouillé : aucune action (voir, télécharger, enregistrer) sans saisir d'abord le code.
 function LockedAttach({ id, mine, name, save }: { id: string; mine: boolean; name: string; save: (id: string, code: string) => Promise<boolean> }) {
   const { t, toast } = useApp();
+  const [action, setAction] = useState<"view" | "download" | "save" | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const download = async () => {
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  const mime = MIME[ext];
+
+  const run = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!action || !code) return;
+    if (action === "save") {
+      setBusy(true);
+      const ok = await save(id, code);
+      setBusy(false);
+      if (ok) { setCode(""); setAction(null); }
+      return;
+    }
+    // La fenêtre d'aperçu doit s'ouvrir pendant le clic, avant l'attente du serveur.
+    const win = action === "view" && mime ? window.open("", "_blank") : null;
     setBusy(true);
     const r = await fetch(`/api/transfers/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).catch(() => null);
     setBusy(false);
-    if (!r || !r.ok) { toast.error(r?.status === 403 ? t("msg_wrongCode") : t("actionFailed")); return; }
-    const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement("a");
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setCode("");
+    if (!r || !r.ok) { win?.close(); toast.error(r?.status === 403 ? t("msg_wrongCode") : t("actionFailed")); return; }
+    const buf = await r.arrayBuffer();
+    if (action === "view" && mime && win) {
+      win.location.href = URL.createObjectURL(new Blob([buf], { type: mime }));
+    } else {
+      const url = URL.createObjectURL(new Blob([buf]));
+      const a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }
+    setCode(""); setAction(null);
   };
-  const btn = `flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs disabled:opacity-50 ${mine ? "border-white/40" : "border-line hover:bg-surface-2"}`;
+
+  const btn = (on: boolean) => `flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors ${mine ? (on ? "border-white bg-white/20" : "border-white/40 hover:bg-white/10") : (on ? "border-accent bg-surface-2" : "border-line hover:bg-surface-2")}`;
   return (
     <div className="mt-2 space-y-2">
-      <span className="block"><PasswordInput value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" placeholder={t("msg_dlLocked")} aria-label={t("msg_dlLocked")}
-        className="h-9 w-full rounded-md border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none" /></span>
-      <div className="flex gap-2">
-        <button disabled={busy || !code} onClick={download} className={btn}><Download size={13} />{t("msg_download")}</button>
-        {!mine && <button disabled={busy || !code} onClick={async () => { setBusy(true); const ok = await save(id, code); setBusy(false); if (ok) setCode(""); }} className={btn}><Save size={13} />{t("msg_save")}</button>}
+      <div className="flex flex-wrap gap-2">
+        {mime && <button onClick={() => setAction("view")} className={btn(action === "view")}><Eye size={13} />{t("msg_view")}</button>}
+        <button onClick={() => setAction("download")} className={btn(action === "download")}><Download size={13} />{t("msg_download")}</button>
+        {!mine && <button onClick={() => setAction("save")} className={btn(action === "save")}><Save size={13} />{t("msg_save")}</button>}
       </div>
+      {action && (
+        <form onSubmit={run} className="fade-in space-y-1.5">
+          <p className="text-xs opacity-80">{t("msg_codeFirst")}</p>
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1"><PasswordInput value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoFocus placeholder={t("msg_dlLocked")} aria-label={t("msg_dlLocked")}
+              className="h-9 w-full rounded-md border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none" /></span>
+            <button disabled={busy || !code} aria-label={t("msg_unlock")} title={t("msg_unlock")}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-fg text-bg disabled:opacity-50"><LockOpen size={16} /></button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

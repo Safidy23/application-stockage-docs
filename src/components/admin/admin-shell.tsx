@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  Activity, FileStack, LayoutDashboard, LogOut, Menu, Settings, Share2, ShieldCheck, UserCircle, Users, X,
+  Activity, FileStack, LayoutDashboard, LogOut, Mail, Menu, Settings, Share2, ShieldCheck, UserCircle, Users, X,
   ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -19,6 +19,7 @@ const nav: { href: string; key: Key; icon: LucideIcon }[] = [
   { href: "/admin/files", key: "a_nav_files", icon: FileStack },
   { href: "/admin/shares", key: "a_nav_shares", icon: Share2 },
   { href: "/admin/activity", key: "a_nav_activity", icon: Activity },
+  { href: "/admin/newsletter", key: "a_nav_news", icon: Mail },
   { href: "/admin/settings", key: "a_nav_settings", icon: Settings },
   { href: "/admin/profile", key: "a_nav_profile", icon: UserCircle },
 ];

@@ -68,7 +68,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(to);
   }
 
-  const isPublic = PUBLIC.includes(path) || path.startsWith("/s/");
+  const isPublic = PUBLIC.includes(path) || path.startsWith("/s/") || path.startsWith("/newsletter/");
 
   // Espace administrateur : réservé au rôle admin. Visiteur -> /login, utilisateur ordinaire -> /dashboard.
   if (isAdminArea && !isAdminUser) {

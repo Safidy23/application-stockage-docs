@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Share } from "lucide-react";
+import { Download, Share, X } from "lucide-react";
 import { useApp } from "@/components/providers";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -16,7 +16,26 @@ export function PwaRegister() {
   return null;
 }
 
-// Bouton « Installer l'application » : Android/ordinateur via l'invite du navigateur, iPhone via une explication.
+// Fenêtre d'aide à l'installation : s'ouvre au centre (ou en bas sur mobile), jamais coupée par l'écran.
+function InstallHelp({ ios, onClose }: { ios: boolean; onClose: () => void }) {
+  const { t } = useApp();
+  return (
+    <div className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <button aria-label={t("cancel")} className="fade-in absolute inset-0 bg-black/60" onClick={onClose} />
+      <div role="dialog" aria-modal className="sheet-in relative w-full max-w-sm rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-left sm:rounded-lg sm:pb-5">
+        <button aria-label={t("cancel")} onClick={onClose} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><X size={18} /></button>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-on-accent"><Download size={20} /></span>
+        <h2 className="mt-3 pr-8 text-base font-semibold">{t("pwa_install")}</h2>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
+          {ios ? <>{t("pwa_ios1")} <Share size={15} className="mx-0.5 inline text-fg" /> {t("pwa_ios2")}</> : t("pwa_manual")}
+        </p>
+        <button onClick={onClose} className="mt-5 h-11 w-full rounded-md bg-accent font-medium text-on-accent hover:bg-accent-soft active:scale-[0.98]">OK</button>
+      </div>
+    </div>
+  );
+}
+
+// Bouton « Installer l'application » : invite du navigateur si disponible, sinon explication claire.
 export function InstallApp({ icon = false }: { icon?: boolean }) {
   const { t } = useApp();
   const [evt, setEvt] = useState<InstallEvent | null>(null);
@@ -34,32 +53,22 @@ export function InstallApp({ icon = false }: { icon?: boolean }) {
     return () => { clearTimeout(init); window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
   }, []);
 
-  if (installed || (!icon && !evt && !ios)) return null;
-  const click = async () => { if (evt) { await evt.prompt(); await evt.userChoice.catch(() => null); setEvt(null); } else setHint(!hint); };
-  if (icon) {
-    return (
-      <span className="relative">
+  if (installed) return null;
+  const click = async () => {
+    if (evt) { await evt.prompt(); await evt.userChoice.catch(() => null); setEvt(null); } else setHint(true);
+  };
+  return (
+    <>
+      {icon ? (
         <button onClick={click} aria-label={t("pwa_install")} title={t("pwa_install")}
           className="flex h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-muted transition-colors hover:text-fg active:scale-95"><Download size={16} /></button>
-        {hint && (
-          <span role="status" className="fade-in absolute right-0 top-11 z-[90] w-60 rounded-md border border-line bg-surface p-3 text-left text-[12.5px] text-fg shadow-lg shadow-black/30">
-            {ios ? <>{t("pwa_ios1")} <Share size={12} className="mx-0.5 inline" /> {t("pwa_ios2")}</> : t("pwa_manual")}
-          </span>
-        )}
-      </span>
-    );
-  }
-  return (
-    <span className="relative">
-      <button onClick={click}
-        className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-fg transition-colors hover:bg-surface-2">
-        <Download size={13} />{t("pwa_install")}
-      </button>
-      {hint && (
-        <span role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-60 -translate-x-1/2 rounded-md border border-line bg-surface p-3 text-center text-[12px] text-fg shadow-lg">
-          {t("pwa_ios1")} <Share size={12} className="mx-0.5 inline" /> {t("pwa_ios2")}
-        </span>
+      ) : (
+        <button onClick={click}
+          className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 active:scale-95">
+          <Download size={15} />{t("pwa_install")}
+        </button>
       )}
-    </span>
+      {hint && <InstallHelp ios={ios} onClose={() => setHint(false)} />}
+    </>
   );
 }

@@ -8,4 +8,5 @@ export const labelKey: Record<string, Key> = {
   "admin.delete_file": "act_admin_delete_file", "admin.delete_user": "act_admin_delete_user",
   "admin.suspend": "act_admin_suspend", "admin.reactivate": "act_admin_reactivate",
   "admin.revoke_share": "act_admin_revoke", "admin.maintenance": "act_admin_maintenance", "admin.profile": "act_admin_profile",
+  "admin.newsletter": "act_admin_news", "admin.feedback": "act_admin_fb", "admin.feedback_delete": "act_admin_fb_del",
 };

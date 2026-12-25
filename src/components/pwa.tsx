@@ -5,6 +5,7 @@ import { Download, Share, X } from "lucide-react";
 import { useApp } from "@/components/providers";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+declare global { interface Window { __bip?: InstallEvent } }
 
 // Enregistre le service worker (production uniquement).
 export function PwaRegister() {
@@ -17,7 +18,7 @@ export function PwaRegister() {
 }
 
 // Fenêtre d'aide à l'installation : s'ouvre au centre (ou en bas sur mobile), jamais coupée par l'écran.
-function InstallHelp({ ios, onClose }: { ios: boolean; onClose: () => void }) {
+function InstallHelp({ ios, canInstall, onInstall, onClose }: { ios: boolean; canInstall: boolean; onInstall: () => void; onClose: () => void }) {
   const { t } = useApp();
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4">
@@ -27,9 +28,9 @@ function InstallHelp({ ios, onClose }: { ios: boolean; onClose: () => void }) {
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-on-accent"><Download size={20} /></span>
         <h2 className="mt-3 pr-8 text-base font-semibold">{t("pwa_install")}</h2>
         <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
-          {ios ? <>{t("pwa_ios1")} <Share size={15} className="mx-0.5 inline text-fg" /> {t("pwa_ios2")}</> : t("pwa_manual")}
+          {ios ? <>{t("pwa_ios1")} <Share size={15} className="mx-0.5 inline text-fg" /> {t("pwa_ios2")}</> : canInstall ? t("pwa_ready") : t("pwa_manual")}
         </p>
-        <button onClick={onClose} className="mt-5 h-11 w-full rounded-md bg-accent font-medium text-on-accent hover:bg-accent-soft active:scale-[0.98]">OK</button>
+        <button onClick={canInstall ? onInstall : onClose} className="mt-5 h-11 w-full rounded-md bg-accent font-medium text-on-accent hover:bg-accent-soft active:scale-[0.98]">{canInstall ? t("pwa_install") : "OK"}</button>
       </div>
     </div>
   );
@@ -46,17 +47,27 @@ export function InstallApp({ icon = false }: { icon?: boolean }) {
   useEffect(() => {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
     const init = setTimeout(() => { setInstalled(standalone); setIos(/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone); }, 0);
-    const onPrompt = (e: Event) => { e.preventDefault(); setEvt(e as InstallEvent); };
-    const onInstalled = () => { setInstalled(true); setEvt(null); };
+    const onPrompt = (e: Event) => { e.preventDefault(); window.__bip = e as InstallEvent; setEvt(e as InstallEvent); };
+    const onReady = () => setEvt(window.__bip ?? null);
+    if (window.__bip) setTimeout(onReady, 0); // l'invite est arrivée avant l'affichage du bouton
+    const onInstalled = () => { setInstalled(true); setEvt(null); window.__bip = undefined; };
     window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("bip-ready", onReady);
     window.addEventListener("appinstalled", onInstalled);
-    return () => { clearTimeout(init); window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
+    return () => { clearTimeout(init); window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("bip-ready", onReady); window.removeEventListener("appinstalled", onInstalled); };
   }, []);
 
   if (installed) return null;
-  const click = async () => {
-    if (evt) { await evt.prompt(); await evt.userChoice.catch(() => null); setEvt(null); } else setHint(true);
+  const install = async () => {
+    const e = evt ?? window.__bip;
+    if (!e) return;
+    setHint(false);
+    await e.prompt();
+    await e.userChoice.catch(() => null);
+    window.__bip = undefined;
+    setEvt(null);
   };
+  const click = () => { if (evt) void install(); else setHint(true); };
   return (
     <>
       {icon ? (
@@ -68,7 +79,7 @@ export function InstallApp({ icon = false }: { icon?: boolean }) {
           <Download size={15} />{t("pwa_install")}
         </button>
       )}
-      {hint && <InstallHelp ios={ios} onClose={() => setHint(false)} />}
+      {hint && <InstallHelp ios={ios} canInstall={Boolean(evt)} onInstall={install} onClose={() => setHint(false)} />}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { PwaRegister } from "@/components/pwa";
 import { Providers } from "@/components/providers";
@@ -30,6 +31,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={lang} data-theme={theme} className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full">
+        {/* Capte l'invite d'installation dès le chargement : le navigateur ne l'envoie qu'une fois, parfois avant que la page soit prête. */}
+        <Script id="bip" strategy="beforeInteractive">{`window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;window.dispatchEvent(new Event("bip-ready"))});`}</Script>
         <Providers lang={lang} theme={theme}>{children}</Providers>
         <PwaRegister />
       </body>

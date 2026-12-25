@@ -1,5 +1,6 @@
 "use client";
 
+import { UserBell } from "@/components/user-bell";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -114,6 +115,7 @@ export function AppShell({ children, email, avatar, userId }: { children: React.
               className="h-9 w-full rounded-md border border-line bg-surface pl-9 pr-3 text-[13.5px] placeholder:text-muted focus:border-accent focus:outline-none" />
           </form>
           <div className="ml-auto flex items-center gap-2">
+            <UserBell />
             <div className="hidden lg:block"><Preferences /></div>
             <div className="hidden lg:block"><UploadButton /></div>
             <Link href="/settings" title={email} aria-label={t("nav_settings")}><Avatar src={avatar} label={email} /></Link>

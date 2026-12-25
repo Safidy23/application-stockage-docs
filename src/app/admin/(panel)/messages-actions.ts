@@ -29,11 +29,3 @@ export async function adminBroadcast(ids: string[], body: string) {
   revalidatePath("/admin/messages");
   return { ok: true as const, sent: recipients.length };
 }
-
-// Marque toutes les notifications comme lues (mémorise l'heure dans le profil de l'administrateur).
-export async function adminMarkNotificationsRead() {
-  const { admin, user } = await requireAdmin();
-  const { data } = await admin.auth.admin.getUserById(user.id);
-  await admin.auth.admin.updateUserById(user.id, { user_metadata: { ...(data.user?.user_metadata ?? {}), notif_seen_at: new Date().toISOString() } });
-  return { ok: true as const };
-}

@@ -10,7 +10,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/avatar";
 import { useApp } from "@/components/providers";
-import { NotificationBell } from "@/components/admin/notification-bell";
+import { AdminBell } from "@/components/admin/admin-bell";
 import { Preferences } from "@/components/preferences";
 import type { Key } from "@/lib/i18n";
 
@@ -112,7 +112,7 @@ export function AdminShell({ email, name, avatar, children }: { email: string; n
               className="flex h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-muted hover:text-fg">
               <ExternalLink size={16} />
             </Link>
-            <NotificationBell />
+            <AdminBell />
             <Preferences />
             <Link href="/admin/profile" title={`${t("profile")} · ${name}`} aria-label={t("profile")}
               className="rounded-full hover:ring-1 hover:ring-accent">

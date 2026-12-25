@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
-import { isUnlocked } from "@/lib/vault";
+import { hashCode, isUnlocked } from "@/lib/vault";
 
 async function ctx() {
   const supabase = await createClient();
@@ -95,24 +95,45 @@ export async function getFileUrl(id: string, download: boolean, stream = false) 
   return data.signedUrl;
 }
 
-export async function createShare(fileId: string, days: number) {
-  checkId(fileId);
-  if (![1, 7, 30].includes(days)) throw new Error("Durée invalide");
+export type ShareOptions = {
+  minutes: number;            // durée de validité (5 minutes à 365 jours)
+  password?: string;          // verrouille le fichier partagé (4 caractères minimum)
+  maxDownloads?: number | null; // nombre de téléchargements autorisés (illimité si vide)
+  maxViews?: number | null;     // nombre d'ouvertures du lien autorisées (illimité si vide)
+};
+
+const intOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : Math.floor(Number(v)));
+
+export async function createShare(fileId: string, opts: ShareOptions) {
+  if (!/^[0-9a-f-]{36}$/i.test(fileId)) return { ok: false as const, error: "failed" as const };
+  const minutes = Math.floor(Number(opts?.minutes));
+  if (!Number.isFinite(minutes) || minutes < 5 || minutes > 525_600) return { ok: false as const, error: "duration" as const };
+  const maxDownloads = intOrNull(opts.maxDownloads);
+  const maxViews = intOrNull(opts.maxViews);
+  for (const n of [maxDownloads, maxViews]) if (n !== null && (!Number.isFinite(n) || n < 1 || n > 1000)) return { ok: false as const, error: "limit" as const };
+  const pw = String(opts.password ?? "");
+  if (pw && (pw.length < 4 || pw.length > 200)) return { ok: false as const, error: "password" as const };
+
   const { supabase, user } = await ctx();
   const { data: target } = await supabase.from("files").select("is_vault").eq("id", fileId).maybeSingle();
-  if (target?.is_vault) throw new Error("Un fichier du coffre-fort ne peut pas être partagé");
+  if (target?.is_vault) return { ok: false as const, error: "vault" as const };
   const token = randomBytes(32).toString("base64url");
   const token_hash = createHash("sha256").update(token).digest("hex");
-  const expires_at = new Date(Date.now() + days * 86_400_000).toISOString();
-  const { error } = await supabase.from("share_links").insert({ file_id: fileId, token_hash, expires_at });
-  if (error) throw new Error("Partage impossible");
+  const expires_at = new Date(Date.now() + minutes * 60_000).toISOString();
+  const extra = pw || maxDownloads !== null || maxViews !== null;
+  const row: Record<string, unknown> = { file_id: fileId, token_hash, expires_at };
+  if (pw) { const h = hashCode(pw); row.password_hash = h.hash; row.password_salt = h.salt; }
+  if (maxDownloads !== null) row.max_downloads = maxDownloads;
+  if (maxViews !== null) row.max_views = maxViews;
+  const { error } = await supabase.from("share_links").insert(row);
+  if (error) return { ok: false as const, error: (extra ? "missing" : "failed") as "missing" | "failed" };
   await logActivity(supabase, user, "share", await nameOf(supabase, fileId));
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "https";
   revalidatePath("/shares");
   // Le jeton n'est affiché qu'une fois : seule son empreinte est conservée.
-  return `${proto}://${host}/s/${token}`;
+  return { ok: true as const, link: `${proto}://${host}/s/${token}` };
 }
 
 export async function revokeShare(id: string) {

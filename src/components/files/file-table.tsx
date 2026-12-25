@@ -8,6 +8,7 @@ import {
 import { type Category, type DbFile } from "@/lib/files";
 import { formatDate, formatSize } from "@/lib/format";
 import type { Key } from "@/lib/i18n";
+import { PasswordInput } from "@/components/password-input";
 import { useApp } from "@/components/providers";
 import {
   createShare, deleteForever, getFileUrl, renameFile, restoreFile, setFavorite, trashFile,
@@ -20,33 +21,84 @@ const icons: Record<Category, LucideIcon> = {
 };
 const previewable: Category[] = ["pdf", "image", "audio", "video"];
 
+const UNITS = { m: 1, h: 60, d: 1440 } as const;
+
 function ShareDialog({ file, onClose }: { file: DbFile; onClose: () => void }) {
   const { t, toast } = useApp();
-  const [days, setDays] = useState(7);
+  const [preset, setPreset] = useState("10080"); // minutes, ou "custom"
+  const [amount, setAmount] = useState("3");
+  const [unit, setUnit] = useState<keyof typeof UNITS>("d");
+  const [lock, setLock] = useState(false);
+  const [pw, setPw] = useState("");
+  const [maxDl, setMaxDl] = useState("");
+  const [maxViews, setMaxViews] = useState("");
   const [link, setLink] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const field = "h-10 w-full rounded-md border border-line bg-bg px-3 focus:border-accent focus:outline-none";
+
+  const minutes = preset === "custom" ? Math.floor(Number(amount) * UNITS[unit]) : Number(preset);
+  const create = () => {
+    if (!Number.isFinite(minutes) || minutes < 5 || minutes > 525_600) { toast.error(t("sh_badDuration")); return; }
+    if (lock && pw.length < 4) { toast.error(t("msg_codeShort")); return; }
+    start(async () => {
+      const r = await createShare(file.id, {
+        minutes, password: lock ? pw : "", maxDownloads: maxDl ? Number(maxDl) : null, maxViews: maxViews ? Number(maxViews) : null,
+      }).catch(() => null);
+      if (r?.ok) { setLink(r.link); toast.success(t("tShareCreated")); }
+      else toast.error(r?.error === "missing" ? t("sh_missing") : r?.error === "limit" ? t("sh_badLimit") : r?.error === "duration" ? t("sh_badDuration") : t("actionFailed"));
+    });
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button aria-label={t("cancel")} className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div role="dialog" aria-modal className="relative w-full max-w-md rounded-lg border border-line bg-surface p-5">
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <button aria-label={t("cancel")} className="fade-in absolute inset-0 bg-black/60" onClick={onClose} />
+      <div role="dialog" aria-modal className="sheet-in relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 sm:rounded-lg">
         <button aria-label={t("cancel")} onClick={onClose} className="absolute right-3 top-3 text-muted hover:text-fg"><X size={18} /></button>
         <h2 className="pr-6 font-medium">{t("shareTitle")} « {file.file_name} »</h2>
         <p className="mt-1 text-muted">{t("shareInfo")}</p>
         {!link ? (
-          <div className="mt-4 space-y-3">
-            <label className="block">
+          <div className="mt-4 space-y-4">
+            <div>
               <span className="mb-1.5 block text-[13px] text-muted">{t("validity")}</span>
-              <select value={days} onChange={(e) => setDays(Number(e.target.value))}
-                className="h-10 w-full rounded-md border border-line bg-bg px-3">
-                <option value={1}>{t("h24")}</option><option value={7}>{t("d7")}</option><option value={30}>{t("d30")}</option>
+              <select value={preset} onChange={(e) => setPreset(e.target.value)} className={field}>
+                <option value="60">{t("sh_1h")}</option><option value="1440">{t("h24")}</option><option value="10080">{t("d7")}</option>
+                <option value="43200">{t("d30")}</option><option value="custom">{t("sh_custom")}</option>
               </select>
-            </label>
-            <button disabled={pending}
-              onClick={() => start(async () => {
-                try { setLink(await createShare(file.id, days)); toast.success(t("tShareCreated")); }
-                catch { toast.error(t("actionFailed")); }
-              })}
+              {preset === "custom" && (
+                <div className="mt-2 flex gap-2">
+                  <input type="number" inputMode="numeric" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={t("sh_custom")} className={field} />
+                  <select value={unit} onChange={(e) => setUnit(e.target.value as keyof typeof UNITS)} className={`${field} w-36`}>
+                    <option value="m">{t("sh_min")}</option><option value="h">{t("sh_hours")}</option><option value="d">{t("sh_days")}</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] text-muted">{t("sh_maxDl")}</span>
+                <input type="number" inputMode="numeric" min={1} max={1000} value={maxDl} onChange={(e) => setMaxDl(e.target.value)} placeholder={t("sh_unlimited")} className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] text-muted">{t("sh_maxViews")}</span>
+                <input type="number" inputMode="numeric" min={1} max={1000} value={maxViews} onChange={(e) => setMaxViews(e.target.value)} placeholder={t("sh_unlimited")} className={field} />
+              </label>
+            </div>
+
+            <div>
+              <label className="flex cursor-pointer items-center gap-2.5">
+                <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+                <Lock size={15} className="text-muted" /><span>{t("sh_lock")}</span>
+              </label>
+              {lock && (
+                <div className="fade-in mt-2">
+                  <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" placeholder={t("msg_codePh")} aria-label={t("msg_codePh")} className={field} />
+                  <p className="mt-1.5 text-xs text-muted">{t("sh_lockHint")}</p>
+                </div>
+              )}
+            </div>
+
+            <button disabled={pending} onClick={create}
               className="h-10 w-full rounded-md bg-accent font-medium text-on-accent hover:bg-accent-soft disabled:opacity-60">
               {t("createLink")}
             </button>
@@ -59,6 +111,7 @@ function ShareDialog({ file, onClose }: { file: DbFile; onClose: () => void }) {
               className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line hover:bg-surface-2">
               <Copy size={15} />{t("copyLink")}
             </button>
+            {lock && <p className="flex items-start gap-2 text-xs text-muted"><Lock size={13} className="mt-0.5 shrink-0" />{t("sh_lockSent")}</p>}
             <p className="text-xs text-muted">{t("linkOnce")}</p>
           </div>
         )}

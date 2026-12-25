@@ -17,7 +17,7 @@ export function PwaRegister() {
 }
 
 // Bouton « Installer l'application » : Android/ordinateur via l'invite du navigateur, iPhone via une explication.
-export function InstallApp() {
+export function InstallApp({ icon = false }: { icon?: boolean }) {
   const { t } = useApp();
   const [evt, setEvt] = useState<InstallEvent | null>(null);
   const [ios, setIos] = useState(false);
@@ -34,10 +34,24 @@ export function InstallApp() {
     return () => { clearTimeout(init); window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
   }, []);
 
-  if (installed || (!evt && !ios)) return null;
+  if (installed || (!icon && !evt && !ios)) return null;
+  const click = async () => { if (evt) { await evt.prompt(); await evt.userChoice.catch(() => null); setEvt(null); } else setHint(!hint); };
+  if (icon) {
+    return (
+      <span className="relative">
+        <button onClick={click} aria-label={t("pwa_install")} title={t("pwa_install")}
+          className="flex h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-muted transition-colors hover:text-fg active:scale-95"><Download size={16} /></button>
+        {hint && (
+          <span role="status" className="fade-in absolute right-0 top-11 z-[90] w-60 rounded-md border border-line bg-surface p-3 text-left text-[12.5px] text-fg shadow-lg shadow-black/30">
+            {ios ? <>{t("pwa_ios1")} <Share size={12} className="mx-0.5 inline" /> {t("pwa_ios2")}</> : t("pwa_manual")}
+          </span>
+        )}
+      </span>
+    );
+  }
   return (
     <span className="relative">
-      <button onClick={async () => { if (evt) { await evt.prompt(); await evt.userChoice.catch(() => null); setEvt(null); } else setHint(!hint); }}
+      <button onClick={click}
         className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-fg transition-colors hover:bg-surface-2">
         <Download size={13} />{t("pwa_install")}
       </button>

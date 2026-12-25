@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DevFooter } from "@/components/dev-footer";
 import { ShieldCheck, Lock, FolderTree, Smartphone } from "lucide-react";
 import { Dropzone } from "@/components/landing/dropzone";
+import { InstallApp } from "@/components/pwa";
 import { Preferences } from "@/components/preferences";
 import { getT } from "@/lib/i18n-server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
@@ -30,6 +31,7 @@ export default async function Home() {
           <span className="text-[17px] font-semibold tracking-tight">SafeBox</span>
         </Link>
         <nav className="flex items-center gap-2">
+          <InstallApp icon />
           <Preferences />
           {space ? (
             <Link href={space.href} className="rounded-md bg-accent px-3.5 py-2 font-medium text-on-accent hover:bg-accent-soft">{space.label}</Link>

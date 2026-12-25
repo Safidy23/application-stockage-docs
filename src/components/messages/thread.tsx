@@ -94,7 +94,7 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
     start(async () => {
       const r = await sendMessage(partner.id, body).catch(() => null);
       if (r?.ok) setMsgs((c) => c.some((x) => x.id === r.message.id) ? c.filter((x) => x.id !== tmp.id) : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id } : x));
-      else { setMsgs((c) => c.filter((x) => x.id !== tmp.id)); setText(body); toast.error(t("actionFailed")); }
+      else { setMsgs((c) => c.filter((x) => x.id !== tmp.id)); setText(body); toast.error(r?.error === "notfound" ? t("msg_notFound") : t("actionFailed")); }
     });
   };
 

@@ -7,7 +7,7 @@ import { categoryOf } from "@/lib/files";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import { decrypt, encrypt, newKey, unwrapKey, wrapKey } from "@/lib/transfer-crypto";
 
-export const MAX_TRANSFER_BYTES = 20 * 1024 * 1024;
+const MAX_TRANSFER_BYTES = 20 * 1024 * 1024;
 const uuid = /^[0-9a-f-]{36}$/i;
 
 async function ctx() {
@@ -47,7 +47,7 @@ export async function sendMessage(recipientId: string, body: string) {
   const { data, error } = await admin.from("messages")
     .insert({ sender_id: user.id, recipient_id: recipientId, sender_label: label, body: text })
     .select("id,created_at").single();
-  if (error) return { ok: false as const, error: "failed" as const };
+  if (error) { console.error("sendMessage", error.message); return { ok: false as const, error: "failed" as const }; }
   return { ok: true as const, message: data as Sent };
 }
 

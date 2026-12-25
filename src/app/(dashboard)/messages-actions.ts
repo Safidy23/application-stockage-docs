@@ -41,8 +41,11 @@ export async function findUser(email: string) {
 
 export async function sendMessage(recipientId: string, body: string) {
   const { user, label, admin } = await ctx();
-  const text = String(body ?? "").trim().slice(0, 2000);
-  if (!text) return { ok: false as const, error: "empty" as const };
+  const raw = String(body ?? "").trim();
+  const locked = raw.startsWith("enc1:");
+  if (locked && !/^enc1:[A-Za-z0-9+/]+=*$/.test(raw)) return { ok: false as const, error: "failed" as const };
+  const text = locked ? raw : raw.slice(0, 2000);
+  if (!text || text.length > 2000) return { ok: false as const, error: "empty" as const };
   if (!(await recipientExists(admin, recipientId, user.id))) return { ok: false as const, error: "notfound" as const };
   const { data, error } = await admin.from("messages")
     .insert({ sender_id: user.id, recipient_id: recipientId, sender_label: label, body: text })

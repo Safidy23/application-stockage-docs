@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, CheckCheck, Download, FileText, Lock, Paperclip, Save, Send, X } from "lucide-react";
 import { useApp } from "@/components/providers";
+import { isLocked, lockText, unlockText, MAX_LOCKED_CHARS } from "@/lib/lock";
 import { createClient } from "@/lib/supabase/client";
 import { formatSize } from "@/lib/format";
 import type { Msg } from "@/lib/messages";
@@ -40,11 +41,56 @@ function Picker({ onPick, onClose }: { onPick: (f: PickFile) => void; onClose: (
   );
 }
 
+function LockedBody({ body, mine, plain }: { body: string; mine: boolean; plain?: string }) {
+  const { t } = useApp();
+  const [shown, setShown] = useState<string | null>(plain ?? null);
+  const [asking, setAsking] = useState(false);
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const open = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const r = await unlockText(body, code);
+    setBusy(false);
+    if (r === null) { setErr(true); return; }
+    setShown(r); setAsking(false); setCode(""); setErr(false);
+  };
+  if (shown !== null) {
+    return (
+      <div>
+        <p className="whitespace-pre-wrap break-words">{shown}</p>
+        <button onClick={() => setShown(null)} className="mt-1 flex items-center gap-1 text-[11px] opacity-75 hover:opacity-100"><Lock size={11} />{t("msg_hide")}</button>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="flex items-center gap-2 font-medium"><Lock size={15} />{t("msg_locked")}</p>
+      <p aria-hidden className={`mt-1 select-none text-sm tracking-widest ${mine ? "opacity-70" : "text-muted"}`}>••••••••••</p>
+      {asking ? (
+        <form onSubmit={open} className="mt-2 flex gap-2">
+          <input type="password" autoFocus value={code} onChange={(e) => { setCode(e.target.value); setErr(false); }} autoComplete="off"
+            placeholder={t("msg_codePh")} aria-label={t("msg_codePh")}
+            className="h-9 min-w-0 flex-1 rounded-md border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none" />
+          <button disabled={busy || !code} className="h-9 rounded-md bg-fg px-3 text-xs font-medium text-bg disabled:opacity-50">{t("msg_unlock")}</button>
+        </form>
+      ) : (
+        <button onClick={() => setAsking(true)} className={`mt-2 rounded-md border px-2.5 py-1 text-xs ${mine ? "border-white/40" : "border-line hover:bg-surface-2"}`}>{t("msg_unlock")}</button>
+      )}
+      {err && <p role="alert" className="mt-1 text-xs text-danger">{t("msg_wrongCode")}</p>}
+    </div>
+  );
+}
+
 export function Thread({ me, partner, initial }: { me: string; partner: { id: string; label: string }; initial: Msg[] }) {
   const { t, lang, toast } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
   const [picking, setPicking] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const [code, setCode] = useState("");
+  const [plains, setPlains] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
   const locale = lang === "en" ? "en-GB" : lang === "mg" ? "fr-MG" : "fr-FR";
@@ -86,15 +132,19 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
-    const body = text.trim();
-    if (!body) return;
-    const tmp = optimistic({ body });
+    const plain = text.trim();
+    if (!plain) return;
+    if (locking && code.length < 4) { toast.error(t("msg_codeShort")); return; }
     setText("");
-    setMsgs((c) => [...c, tmp]);
     start(async () => {
+      const body = locking ? await lockText(plain, code) : plain;
+      if (body.length > 2000) { setText(plain); toast.error(t("msg_tooLong")); return; }
+      const tmp = optimistic({ body });
+      setMsgs((c) => [...c, tmp]);
       const r = await sendMessage(partner.id, body).catch(() => null);
+      if (r?.ok && locking) setPlains((p) => ({ ...p, [r.message.id]: plain }));
       if (r?.ok) setMsgs((c) => c.some((x) => x.id === r.message.id) ? c.filter((x) => x.id !== tmp.id) : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id } : x));
-      else { setMsgs((c) => c.filter((x) => x.id !== tmp.id)); setText(body); toast.error(r?.error === "notfound" ? t("msg_notFound") : t("actionFailed")); }
+      else { setMsgs((c) => c.filter((x) => x.id !== tmp.id)); setText(plain); toast.error(r?.error === "notfound" ? t("msg_notFound") : t("actionFailed")); }
     });
   };
 
@@ -153,7 +203,7 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
                     )}
                   </div>
                 )}
-                {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                {m.body && (isLocked(m.body) ? <LockedBody body={m.body} mine={mine} plain={plains[m.id]} /> : <p className="whitespace-pre-wrap break-words">{m.body}</p>)}
                 <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${mine ? "opacity-75" : "text-muted"}`}>
                   {time(m.created_at, locale)}
                   {mine && (m.read_at ? <CheckCheck size={13} aria-label={t("msg_read")} /> : <Check size={13} />)}
@@ -165,10 +215,19 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
         <div ref={endRef} />
       </div>
 
+      {locking && (
+        <div className="flex items-center gap-2 border-t border-line bg-surface-2 px-3 py-2">
+          <Lock size={14} className="shrink-0 text-muted" />
+          <input type="password" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" placeholder={t("msg_codePh")} aria-label={t("msg_codePh")}
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-bg px-2.5 text-[13px] focus:border-accent focus:outline-none" />
+        </div>
+      )}
       <form onSubmit={send} className="flex items-end gap-2 border-t border-line p-2.5">
         <button type="button" onClick={() => setPicking(true)} aria-label={t("msg_attach")} title={t("msg_attach")}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg active:scale-95"><Paperclip size={19} /></button>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder={t("msg_type")}
+        <button type="button" onClick={() => setLocking((v) => !v)} aria-pressed={locking} aria-label={t("msg_lock")} title={locking ? t("msg_lockHint") : t("msg_lock")}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors active:scale-95 ${locking ? "bg-accent text-on-accent" : "text-muted hover:bg-surface-2 hover:text-fg"}`}><Lock size={19} /></button>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={locking ? MAX_LOCKED_CHARS : 2000} placeholder={t("msg_type")}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-md border border-line bg-bg px-3 py-2.5 focus:border-accent focus:outline-none" />
         <button disabled={pending && !text.trim()} aria-label={t("msg_send")}

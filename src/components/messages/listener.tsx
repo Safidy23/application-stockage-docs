@@ -17,7 +17,7 @@ export function MessageListener({ userId }: { userId: string }) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` }, (p) => {
         const m = p.new as { sender_id: string; sender_label: string; body: string; attach_name: string | null };
         if (pathname === "/messages") { router.refresh(); return; }
-        toast.info(`${t("msg_newFrom")} ${m.sender_label} : ${m.attach_name ? "📎 " + m.attach_name : m.body.slice(0, 60)}`);
+        toast.info(`${t("msg_newFrom")} ${m.sender_label} : ${m.attach_name ? "📎 " + m.attach_name : m.body.startsWith("enc1:") ? "🔒 " + t("msg_locked") : m.body.slice(0, 60)}`);
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "friendships", filter: `addressee_id=eq.${userId}` }, () => {
         toast.info(t("fr_newReq"));

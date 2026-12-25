@@ -45,7 +45,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
                       <span className="truncate font-medium">{c.label}</span>
                       <span className="shrink-0 text-[11px] text-muted">{formatDate(c.last.created_at, lang)}</span>
                     </span>
-                    <span className="block truncate text-[13px] text-muted">{c.last.attach_name ? `📎 ${c.last.attach_name}` : c.last.body}</span>
+                    <span className="block truncate text-[13px] text-muted">{c.last.attach_name ? `📎 ${c.last.attach_name}` : c.last.body.startsWith("enc1:") ? `🔒 ${t("msg_locked")}` : c.last.body}</span>
                   </span>
                   {c.unread > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-medium text-on-accent">{c.unread}</span>}
                 </Link>

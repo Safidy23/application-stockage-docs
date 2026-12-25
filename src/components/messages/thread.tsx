@@ -9,7 +9,8 @@ import { PasswordInput } from "@/components/password-input";
 import { createClient } from "@/lib/supabase/client";
 import { formatSize } from "@/lib/format";
 import type { Msg, Reactions } from "@/lib/messages";
-import { ComposerBar, CopyIcon, DeleteIcon, EditIcon, ForwardDialog, ForwardIcon, MenuButton, MessageSheet, ReactionChips, ReplyIcon, ReplyQuote, type SheetAction } from "@/components/messages/msg-ui";
+import { useTyping } from "@/components/messages/use-typing";
+import { Linkify, TypingDots, ComposerBar, CopyIcon, DeleteIcon, EditIcon, ForwardDialog, ForwardIcon, MenuButton, MessageSheet, ReactionChips, ReplyIcon, ReplyQuote, type SheetAction } from "@/components/messages/msg-ui";
 import { deleteMessage, editMessage, forwardMessage, reactMessage } from "@/app/(dashboard)/message-ops-actions";
 import { listMyFiles, markRead, saveTransfer, sendFile, sendMessage, type PickFile } from "@/app/(dashboard)/messages-actions";
 
@@ -159,7 +160,7 @@ function LockedBody({ body, mine, plain }: { body: string; mine: boolean; plain?
   );
 }
 
-export function Thread({ me, partner, initial, reactions = {}, basePath = "/messages" }: { me: string; partner: { id: string; label: string }; initial: Msg[]; reactions?: Reactions; basePath?: string }) {
+export function Thread({ me, partner, initial, reactions = {}, basePath = "/messages", profileHref }: { me: string; partner: { id: string; label: string }; initial: Msg[]; reactions?: Reactions; basePath?: string; profileHref?: string | null }) {
   const { t, lang, toast } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
@@ -176,6 +177,9 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
   const [sheet, setSheet] = useState<Msg | null>(null);
   const [forwarding, setForwarding] = useState<Msg | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const typing = useTyping(`typing-${[me, partner.id].sort().join("-")}`, me, "");
+  const partnerTyping = typing.typers.length > 0;
+  const profile = profileHref === undefined ? `/people/${partner.id}` : profileHref;
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
   const locale = lang === "en" ? "en-GB" : lang === "mg" ? "fr-MG" : "fr-FR";
@@ -220,7 +224,7 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
     return () => { void supabase.removeChannel(ch); };
   }, [me, partner.id, upsert]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, partnerTyping]);
 
   const optimistic = (over: Partial<Msg>): Msg => ({
     id: `tmp-${crypto.randomUUID()}`, sender_id: me, recipient_id: partner.id, sender_label: "", body: "",
@@ -232,6 +236,7 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
     e.preventDefault();
     const plain = text.trim();
     if (!plain) return;
+    typing.notify(false);
     if (editing) {
       const target = editing;
       setText(""); setEditing(null);
@@ -342,8 +347,19 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-[360px] flex-col rounded-lg border border-line bg-surface lg:h-[calc(100dvh-11rem)]">
       <div className="flex items-center gap-3 border-b border-line px-3 py-3">
         <Link href={basePath} aria-label={t("msg_back")} className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 lg:hidden"><ArrowLeft size={18} /></Link>
-        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase">{partner.label.slice(0, 2)}</span>
-        <p className="min-w-0 flex-1 truncate font-medium">{partner.label}</p>
+        {profile ? (
+          <Link href={profile} className="flex min-w-0 flex-1 items-center gap-3" title={t("pf_openProfile")}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase">{partner.label.slice(0, 2)}</span>
+            <span className="min-w-0"><span className="block truncate font-medium">{partner.label}</span>
+              {partnerTyping && <span className="flex items-center gap-1.5 text-xs text-accent"><TypingDots />{t("tp_typing")}</span>}</span>
+          </Link>
+        ) : (
+          <>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase">{partner.label.slice(0, 2)}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{partner.label}</span>
+              {partnerTyping && <span className="flex items-center gap-1.5 text-xs text-accent"><TypingDots />{t("tp_typing")}</span>}</span>
+          </>
+        )}
         <span className="flex items-center gap-1 text-xs text-muted" title={t("msg_encNote")}><Lock size={12} />{t("msg_encrypted")}</span>
       </div>
 
@@ -378,7 +394,7 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
                           )}
                         </div>
                       )}
-                      {m.body && (isLocked(m.body) ? <LockedBody body={m.body} mine={mine} plain={plains[m.id]} /> : <p className="whitespace-pre-wrap break-words">{m.body}</p>)}
+                      {m.body && (isLocked(m.body) ? <LockedBody body={m.body} mine={mine} plain={plains[m.id]} /> : <p className="whitespace-pre-wrap break-words"><Linkify text={m.body} /></p>)}
                       <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${mine ? "opacity-75" : "text-muted"}`}>
                         {m.edited_at && <span>{t("mo_edited")} ·</span>}
                         {time(m.created_at, locale)}
@@ -393,6 +409,11 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
             </div>
           );
         })}
+        {partnerTyping && (
+          <div className="fade-in flex justify-start" aria-live="polite">
+            <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm border border-line bg-surface-2 px-3.5 py-2.5 text-muted"><TypingDots /><span className="sr-only">{partner.label} {t("tp_typing")}</span></div>
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 
@@ -425,7 +446,7 @@ export function Thread({ me, partner, initial, reactions = {}, basePath = "/mess
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg active:scale-95"><Paperclip size={19} /></button>
         <button type="button" onClick={() => setLocking((v) => !v)} aria-pressed={locking} aria-label={t("msg_lock")} title={locking ? t("msg_lockHint") : t("msg_lock")}
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors active:scale-95 ${locking ? "bg-accent text-on-accent" : "text-muted hover:bg-surface-2 hover:text-fg"}`}><Lock size={19} /></button>
-        <textarea ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={locking ? MAX_LOCKED_CHARS : 2000} placeholder={t("msg_type")}
+        <textarea ref={inputRef} value={text} onChange={(e) => { setText(e.target.value); typing.notify(e.target.value.trim().length > 0); }} rows={1} maxLength={locking ? MAX_LOCKED_CHARS : 2000} placeholder={t("msg_type")}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-md border border-line bg-bg px-3 py-2.5 focus:border-accent focus:outline-none" />
         <button disabled={pending && !text.trim()} aria-label={t("msg_send")}

@@ -115,7 +115,7 @@ export function Directory({ people }: { people: DirectoryPerson[] }) {
               <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <Avatar src={p.avatar} label={p.label} className="h-10 w-10 text-xs" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{p.label}</p>
+                  <Link href={`/people/${p.id}`} className="block truncate font-medium hover:underline">{p.label}</Link>
                   <p className="truncate text-[13px] text-muted">{p.email}</p>
                 </div>
                 {rel === "friend" && (

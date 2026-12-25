@@ -10,7 +10,8 @@ import { createClient } from "@/lib/supabase/client";
 import type { Person } from "@/lib/people";
 import type { Reactions } from "@/lib/messages";
 import type { GroupMsg } from "@/lib/social";
-import { ComposerBar, CopyIcon, DeleteIcon, EditIcon, ForwardDialog, ForwardIcon, MenuButton, MessageSheet, ReactionChips, ReplyIcon, ReplyQuote, type SheetAction } from "@/components/messages/msg-ui";
+import { useTyping } from "@/components/messages/use-typing";
+import { Linkify, TypingDots, ComposerBar, CopyIcon, DeleteIcon, EditIcon, ForwardDialog, ForwardIcon, MenuButton, MessageSheet, ReactionChips, ReplyIcon, ReplyQuote, type SheetAction } from "@/components/messages/msg-ui";
 import { deleteMessage, editMessage, forwardMessage, reactMessage } from "@/app/(dashboard)/message-ops-actions";
 import { addGroupMember, deleteGroup, leaveGroup, removeGroupMember, sendGroupMessage, setGroupKey } from "@/app/(dashboard)/social-actions";
 
@@ -31,6 +32,8 @@ export function GroupThread({ me, group, initial, reactions = {}, members, addab
   const [sheet, setSheet] = useState<GroupMsg | null>(null);
   const [forwarding, setForwarding] = useState<GroupMsg | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const myName = members.find((m) => m.id === me)?.label ?? "";
+  const typing = useTyping(`gtyping-${group.id}`, me, myName);
   const [q, setQ] = useState("");
   const [key, setKey] = useState<string | null>(joinKey);
   const [pending, start] = useTransition();
@@ -61,12 +64,13 @@ export function GroupThread({ me, group, initial, reactions = {}, members, addab
     return () => { void supabase.removeChannel(ch); };
   }, [group.id, upsert]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, typing.typers.length]);
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     const body = text.trim();
     if (!body) return;
+    typing.notify(false);
     if (editing) {
       const target = editing;
       setText(""); setEditing(null);
@@ -165,7 +169,7 @@ export function GroupThread({ me, group, initial, reactions = {}, members, addab
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 rounded-md px-1 py-1">
                 <Avatar src={m.avatar} label={m.label} className="h-8 w-8 text-[10px]" />
-                <span className="min-w-0 flex-1 truncate">{m.label}{m.id === me ? ` (${t("gr_you")})` : ""}</span>
+                {m.id === me ? <span className="min-w-0 flex-1 truncate">{m.label} ({t("gr_you")})</span> : <Link href={`/people/${m.id}`} className="min-w-0 flex-1 truncate hover:underline">{m.label}</Link>}
                 {m.role === "owner" && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{t("gr_owner")}</span>}
                 {isOwner && m.id !== me && (
                   <button disabled={pending} aria-label={t("gr_removeMember")} title={t("gr_removeMember")}
@@ -244,7 +248,7 @@ export function GroupThread({ me, group, initial, reactions = {}, members, addab
                       {!mine && <p className="text-xs font-medium text-accent">{m.sender_label}</p>}
                       {m.forwarded && <p className={`mb-0.5 flex items-center gap-1 text-[11.5px] italic ${mine ? "opacity-80" : "text-muted"}`}><ForwardIcon size={12} />{t("mo_forwarded")}</p>}
                       {m.reply_to && <ReplyQuote mine={mine} label={quoted ? who(quoted) : t("mo_reply")} text={quoted ? snippet(quoted) : "…"} />}
-                      <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                      <p className="whitespace-pre-wrap break-words"><Linkify text={m.body} /></p>
                       <p className={`mt-0.5 text-right text-[11px] ${mine ? "opacity-75" : "text-muted"}`}>{m.edited_at && <span>{t("mo_edited")} · </span>}{time(m.created_at)}</p>
                     </>
                   )}
@@ -255,13 +259,19 @@ export function GroupThread({ me, group, initial, reactions = {}, members, addab
             </div>
           );
         })}
+        {typing.typers.length > 0 && (
+          <div className="fade-in flex items-center gap-2 text-[12.5px] text-muted" aria-live="polite">
+            <span className="flex items-center rounded-2xl rounded-bl-sm border border-line bg-surface-2 px-3 py-2.5"><TypingDots /></span>
+            <span>{typing.typers.slice(0, 2).join(", ")}{typing.typers.length > 2 ? ` +${typing.typers.length - 2}` : ""} {typing.typers.length > 1 ? t("tp_typingMany") : t("tp_typing")}</span>
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 
       {replyTo && <ComposerBar kind="reply" label={who(replyTo)} text={snippet(replyTo)} onClose={() => setReplyTo(null)} />}
       {editing && <ComposerBar kind="edit" label="" text={snippet(editing)} onClose={() => { setEditing(null); setText(""); }} />}
       <form onSubmit={send} className="flex items-end gap-2 border-t border-line p-2.5">
-        <textarea ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder={t("msg_type")}
+        <textarea ref={inputRef} value={text} onChange={(e) => { setText(e.target.value); typing.notify(e.target.value.trim().length > 0); }} rows={1} maxLength={2000} placeholder={t("msg_type")}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-md border border-line bg-bg px-3 py-2.5 focus:border-accent focus:outline-none" />
         <button aria-label={t("msg_send")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent transition-transform hover:bg-accent-soft active:scale-95"><Send size={18} /></button>

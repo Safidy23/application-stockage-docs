@@ -103,7 +103,7 @@ export function ComposerBar({ kind, label, text, onClose }: { kind: "reply" | "e
 }
 
 // Choix du destinataire d'un transfert : groupes puis personnes inscrites.
-export function ForwardDialog({ onPick, onClose, fileNote }: { onPick: (t: { type: "user" | "group"; id: string }) => void; onClose: () => void; fileNote?: boolean }) {
+export function ForwardDialog({ onPick, onClose, fileNote, extra }: { onPick: (t: { type: "user" | "group"; id: string }) => void; onClose: () => void; fileNote?: boolean; extra?: React.ReactNode }) {
   const { t } = useApp();
   const [data, setData] = useState<ForwardTargets | null>(null);
   const [q, setQ] = useState("");
@@ -123,6 +123,7 @@ export function ForwardDialog({ onPick, onClose, fileNote }: { onPick: (t: { typ
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fr_filter")} aria-label={t("fr_filter")} autoFocus
             className="h-10 w-full rounded-md border border-line bg-bg px-3 text-[13.5px] focus:border-accent focus:outline-none" />
           {fileNote && <p className="mt-2 text-xs text-muted">{t("mo_fileGroup")}</p>}
+          {extra}
         </div>
         <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto pb-[env(safe-area-inset-bottom)]">
           {!data && <li className="p-4 text-muted">…</li>}
@@ -146,6 +147,27 @@ export function ForwardDialog({ onPick, onClose, fileNote }: { onPick: (t: { typ
         </ul>
       </div>
     </div>
+  );
+}
+
+// Trois points qui rebondissent : quelqu'un est en train d'écrire.
+export function TypingDots() {
+  return (
+    <span className="inline-flex items-center gap-1" aria-hidden>
+      {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" style={{ animationDelay: `${i * 150}ms` }} />)}
+    </span>
+  );
+}
+
+// Rend les adresses web cliquables dans un message.
+export function Linkify({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
+        /^https?:\/\//.test(part)
+          ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{part}</a>
+          : <span key={i}>{part}</span>)}
+    </>
   );
 }
 

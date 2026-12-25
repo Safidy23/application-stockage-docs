@@ -56,6 +56,25 @@ export async function GET() {
       code: f.admin_reply ? "fb_reply" : "fb_seen", target: f.message.slice(0, 60), href: "/feedback" });
   }
 
+  // Réactions et commentaires sur ma photo de profil (14 derniers jours).
+  const [pr, pc] = await Promise.all([
+    admin.from("profile_reactions").select("user_id,emoji,created_at").eq("profile_id", me.id).neq("user_id", me.id).gt("created_at", since(14)).limit(30),
+    admin.from("profile_comments").select("id,user_id,user_label,body,created_at").eq("profile_id", me.id).neq("user_id", me.id).gt("created_at", since(14)).limit(30),
+  ]);
+  if (!pr.error) {
+    const who = await peopleOf((pr.data ?? []).map((r) => r.user_id));
+    for (const r of pr.data ?? []) {
+      items.push({ id: `pr:${r.user_id}:${r.emoji}`, type: "profile", at: r.created_at, fresh: r.created_at > state.seen, code: "p_react",
+        who: who.get(r.user_id)?.label ?? "?", text: r.emoji, href: `/people/${me.id}` });
+    }
+  }
+  if (!pc.error) {
+    for (const c of pc.data ?? []) {
+      items.push({ id: `pc:${c.id}`, type: "profile", at: c.created_at, fresh: c.created_at > state.seen, code: "p_comment",
+        who: c.user_label, text: c.body.slice(0, 80), href: `/people/${me.id}` });
+    }
+  }
+
   items.sort((a, b) => b.at.localeCompare(a.at));
   return NextResponse.json({ muted: state.muted, items: visible(items, state).slice(0, 60), extra: null }, { headers: { "Cache-Control": "no-store" } });
 }

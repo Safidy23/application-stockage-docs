@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { PageHeader } from "@/components/layout/page-header";
 import { AddFriend, Directory, FriendActions, RequestButtons, type DirectoryPerson } from "@/components/social/friends-ui";
@@ -12,7 +13,7 @@ function Row({ r, children }: { r: FriendRow; children: React.ReactNode }) {
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <Avatar src={r.person.avatar} label={r.person.label} className="h-10 w-10 text-xs" />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{r.person.label}</p>
+        <Link href={`/people/${r.person.id}`} className="block truncate font-medium hover:underline">{r.person.label}</Link>
         <p className="truncate text-[13px] text-muted">{r.person.email}</p>
       </div>
       {children}

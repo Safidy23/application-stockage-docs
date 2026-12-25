@@ -52,7 +52,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
           <PeopleList people={people} current={d.partner?.id} basePath="/admin/messages" />
         </aside>
         {d.partner ? (
-          <Thread key={d.partner.id} me={d.me} partner={d.partner} initial={d.thread} reactions={d.reactions} basePath="/admin/messages" />
+          <Thread key={d.partner.id} me={d.me} partner={d.partner} initial={d.thread} reactions={d.reactions} basePath="/admin/messages" profileHref={null} />
         ) : (
           <div className="hidden flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line py-24 text-center lg:flex">
             <MessageSquare size={28} className="text-muted" strokeWidth={1.5} /><p className="text-muted">{t("msg_pick")}</p>

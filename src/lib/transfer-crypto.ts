@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, scryptSync } from "node:crypto";
 
 // Chiffrement des documents échangés : AES-256-GCM par blocs de 64 Kio, clé aléatoire par transfert.
 // La clé du transfert est elle-même chiffrée avec une clé maître serveur (TRANSFER_SECRET, sinon dérivée
@@ -87,3 +87,26 @@ export function decryptStream(enc: Buffer, key: Buffer) {
   });
 }
 
+
+// Document verrouillé par un code : la clé du transfert est chiffrée avec une clé dérivée du code
+// (scrypt) au lieu de la clé serveur. Le code n'est jamais stocké : sans lui, personne ne peut déchiffrer.
+const PW = "pw1:";
+export const isCodeWrapped = (w: string) => w.startsWith(PW);
+
+export function wrapKeyWithCode(key: Buffer, code: string) {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", scryptSync(code, salt, 32), iv);
+  const ct = Buffer.concat([c.update(key), c.final()]);
+  return PW + Buffer.concat([salt, iv, c.getAuthTag(), ct]).toString("base64");
+}
+
+// Renvoie null si le code est faux.
+export function unwrapKeyWithCode(wrapped: string, code: string) {
+  try {
+    const b = Buffer.from(wrapped.slice(PW.length), "base64");
+    const d = createDecipheriv("aes-256-gcm", scryptSync(code, b.subarray(0, 16), 32), b.subarray(16, 28));
+    d.setAuthTag(b.subarray(28, 44));
+    return Buffer.concat([d.update(b.subarray(44)), d.final()]);
+  } catch { return null; }
+}

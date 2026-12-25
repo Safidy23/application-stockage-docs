@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
 import { categoryOf } from "@/lib/files";
 import { createAdmin, createClient } from "@/lib/supabase/server";
-import { decrypt, encrypt, newKey, unwrapKey, wrapKey } from "@/lib/transfer-crypto";
+import { decrypt, encrypt, isCodeWrapped, newKey, unwrapKey, unwrapKeyWithCode, wrapKey, wrapKeyWithCode } from "@/lib/transfer-crypto";
 
 const MAX_TRANSFER_BYTES = 20 * 1024 * 1024;
 const uuid = /^[0-9a-f-]{36}$/i;
@@ -76,9 +76,11 @@ export async function listMyFiles(): Promise<PickFile[]> {
 }
 
 // Transfert : copie chiffrée du document, remise au destinataire sous forme de message.
-export async function sendFile(recipientId: string, fileId: string, note: string) {
+export async function sendFile(recipientId: string, fileId: string, note: string, code = "") {
   const { supabase, user, label, admin } = await ctx();
   if (!uuid.test(fileId)) return { ok: false as const, error: "failed" as const };
+  const pw = String(code ?? "");
+  if (pw && (pw.length < 4 || pw.length > 200)) return { ok: false as const, error: "failed" as const };
   if (!(await recipientExists(admin, recipientId, user.id))) return { ok: false as const, error: "notfound" as const };
 
   const { data: file } = await supabase.from("files")
@@ -100,11 +102,11 @@ export async function sendFile(recipientId: string, fileId: string, note: string
 
   const ins = await admin.from("transfers").insert({
     id, sender_id: user.id, recipient_id: recipientId, file_name: file.file_name, file_size: file.file_size,
-    category: file.category, storage_path: path, wrapped_key: wrapKey(key),
+    category: file.category, storage_path: path, wrapped_key: pw ? wrapKeyWithCode(key, pw) : wrapKey(key),
   });
   const msg = ins.error ? null : await admin.from("messages").insert({
     sender_id: user.id, recipient_id: recipientId, sender_label: label, body: String(note ?? "").trim().slice(0, 2000),
-    transfer_id: id, attach_name: file.file_name, attach_size: file.file_size, attach_category: file.category,
+    transfer_id: id, attach_name: file.file_name, attach_size: file.file_size, attach_category: (pw ? "pw:" : "") + file.category,
   }).select("id,created_at").single();
   if (!msg || msg.error) {
     await admin.storage.from("transfers").remove([path]);
@@ -116,25 +118,27 @@ export async function sendFile(recipientId: string, fileId: string, note: string
 }
 
 // Le destinataire range le document reçu (déchiffré) dans ses propres fichiers.
-export async function saveTransfer(transferId: string) {
+export async function saveTransfer(transferId: string, code = "") {
   const { supabase, user, admin } = await ctx();
-  if (!uuid.test(transferId)) return { ok: false as const };
+  if (!uuid.test(transferId)) return { ok: false as const, error: "failed" as const };
   const { data: tr } = await admin.from("transfers").select("*").eq("id", transferId).eq("recipient_id", user.id).maybeSingle();
-  if (!tr) return { ok: false as const };
+  if (!tr) return { ok: false as const, error: "failed" as const };
+  const key = isCodeWrapped(tr.wrapped_key) ? unwrapKeyWithCode(tr.wrapped_key, String(code ?? "")) : unwrapKey(tr.wrapped_key);
+  if (!key) return { ok: false as const, error: "code" as const };
   const dl = await admin.storage.from("transfers").download(tr.storage_path);
-  if (dl.error || !dl.data) return { ok: false as const };
-  const plain = decrypt(Buffer.from(await dl.data.arrayBuffer()), unwrapKey(tr.wrapped_key));
+  if (dl.error || !dl.data) return { ok: false as const, error: "failed" as const };
+  const plain = decrypt(Buffer.from(await dl.data.arrayBuffer()), key);
 
   const ext = (tr.file_name.split(".").pop() ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 10);
   const fid = randomUUID();
   const path = `${user.id}/${fid}${ext ? "." + ext : ""}`;
   const up = await supabase.storage.from("files").upload(path, plain, { contentType: "application/octet-stream" });
-  if (up.error) return { ok: false as const };
+  if (up.error) return { ok: false as const, error: "failed" as const };
   const { error } = await supabase.from("files").insert({
     id: fid, file_name: tr.file_name, file_type: null, category: categoryOf(tr.file_name, ""),
     file_size: tr.file_size, storage_path: path,
   });
-  if (error) { await supabase.storage.from("files").remove([path]); return { ok: false as const }; }
+  if (error) { await supabase.storage.from("files").remove([path]); return { ok: false as const, error: "failed" as const }; }
   await logActivity(supabase, user, "transfer.save", tr.file_name);
   revalidatePath("/files");
   return { ok: true as const };

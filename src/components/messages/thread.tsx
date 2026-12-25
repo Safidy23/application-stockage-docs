@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, CheckCheck, Download, FileText, Lock, Paperclip, Save, Send, X } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { isLocked, lockText, unlockText, MAX_LOCKED_CHARS } from "@/lib/lock";
+import { PasswordInput } from "@/components/password-input";
 import { createClient } from "@/lib/supabase/client";
 import { formatSize } from "@/lib/format";
 import type { Msg } from "@/lib/messages";
@@ -41,6 +42,34 @@ function Picker({ onPick, onClose }: { onPick: (f: PickFile) => void; onClose: (
   );
 }
 
+function LockedAttach({ id, mine, name, save }: { id: string; mine: boolean; name: string; save: (id: string, code: string) => Promise<boolean> }) {
+  const { t, toast } = useApp();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    const r = await fetch(`/api/transfers/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).catch(() => null);
+    setBusy(false);
+    if (!r || !r.ok) { toast.error(r?.status === 403 ? t("msg_wrongCode") : t("actionFailed")); return; }
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setCode("");
+  };
+  const btn = `flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs disabled:opacity-50 ${mine ? "border-white/40" : "border-line hover:bg-surface-2"}`;
+  return (
+    <div className="mt-2 space-y-2">
+      <span className="block"><PasswordInput value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" placeholder={t("msg_dlLocked")} aria-label={t("msg_dlLocked")}
+        className="h-9 w-full rounded-md border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none" /></span>
+      <div className="flex gap-2">
+        <button disabled={busy || !code} onClick={download} className={btn}><Download size={13} />{t("msg_download")}</button>
+        {!mine && <button disabled={busy || !code} onClick={async () => { setBusy(true); const ok = await save(id, code); setBusy(false); if (ok) setCode(""); }} className={btn}><Save size={13} />{t("msg_save")}</button>}
+      </div>
+    </div>
+  );
+}
+
 function LockedBody({ body, mine, plain }: { body: string; mine: boolean; plain?: string }) {
   const { t } = useApp();
   const [shown, setShown] = useState<string | null>(plain ?? null);
@@ -70,9 +99,9 @@ function LockedBody({ body, mine, plain }: { body: string; mine: boolean; plain?
       <p aria-hidden className={`mt-1 select-none text-sm tracking-widest ${mine ? "opacity-70" : "text-muted"}`}>••••••••••</p>
       {asking ? (
         <form onSubmit={open} className="mt-2 flex gap-2">
-          <input type="password" autoFocus value={code} onChange={(e) => { setCode(e.target.value); setErr(false); }} autoComplete="off"
+          <span className="min-w-0 flex-1"><PasswordInput autoFocus value={code} onChange={(e) => { setCode(e.target.value); setErr(false); }} autoComplete="off"
             placeholder={t("msg_codePh")} aria-label={t("msg_codePh")}
-            className="h-9 min-w-0 flex-1 rounded-md border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none" />
+            className="h-9 w-full rounded-md border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none" /></span>
           <button disabled={busy || !code} className="h-9 rounded-md bg-fg px-3 text-xs font-medium text-bg disabled:opacity-50">{t("msg_unlock")}</button>
         </form>
       ) : (
@@ -150,15 +179,16 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
 
   const sendAttachment = (f: PickFile) => {
     setPicking(false);
-    const tmp = optimistic({ attach_name: f.name, attach_size: f.size, transfer_id: "pending" });
+    if (locking && code.length < 4) { toast.error(t("msg_codeShort")); return; }
+    const tmp = optimistic({ attach_name: f.name, attach_size: f.size, transfer_id: "pending", attach_category: locking ? "pw:" : null });
     setMsgs((c) => [...c, tmp]);
     start(async () => {
-      const r = await sendFile(partner.id, f.id, "").catch(() => null);
+      const r = await sendFile(partner.id, f.id, "", locking ? code : "").catch(() => null);
       if (r?.ok) {
         setMsgs((c) => {
           const real = c.find((x) => x.id === r.message.id);
           const rest = c.filter((x) => x.id !== tmp.id);
-          return real ? rest : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id, transfer_id: r.transferId } : x);
+          return real ? rest : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id, transfer_id: r.transferId, attach_category: (locking ? "pw:" : "") + r.category } : x);
         });
         toast.success(t("msg_sentFile"));
       } else {
@@ -172,6 +202,12 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
     const r = await saveTransfer(id).catch(() => null);
     if (r?.ok) toast.success(t("msg_saved")); else toast.error(t("actionFailed"));
   });
+  const saveLocked = async (id: string, code: string) => {
+    const r = await saveTransfer(id, code).catch(() => null);
+    if (r?.ok) { toast.success(t("msg_saved")); return true; }
+    toast.error(r && "error" in r && r.error === "code" ? t("msg_wrongCode") : t("actionFailed"));
+    return false;
+  };
 
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-[360px] flex-col rounded-lg border border-line bg-surface lg:h-[calc(100dvh-11rem)]">
@@ -193,9 +229,12 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
                   <div className={`mb-1 rounded-lg border p-2.5 ${mine ? "border-white/25" : "border-line bg-bg"}`}>
                     <p className="flex items-center gap-2 break-all text-[13.5px] font-medium"><FileText size={15} className="shrink-0" />{m.attach_name}</p>
                     <p className={`mt-0.5 flex items-center gap-1 text-xs ${mine ? "opacity-80" : "text-muted"}`}>
-                      <Lock size={11} />{t("msg_encrypted")} · {formatSize(m.attach_size ?? 0)}
+                      <Lock size={11} />{m.attach_category?.startsWith("pw:") ? t("msg_fileLocked") : t("msg_encrypted")} · {formatSize(m.attach_size ?? 0)}
                     </p>
-                    {m.transfer_id && m.transfer_id !== "pending" && (
+                    {m.transfer_id && m.transfer_id !== "pending" && m.attach_category?.startsWith("pw:") && (
+                      <LockedAttach id={m.transfer_id} mine={mine} name={m.attach_name} save={saveLocked} />
+                    )}
+                    {m.transfer_id && m.transfer_id !== "pending" && !m.attach_category?.startsWith("pw:") && (
                       <div className="mt-2 flex gap-2">
                         <a href={`/api/transfers/${m.transfer_id}`} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs ${mine ? "border-white/40" : "border-line hover:bg-surface-2"}`}><Download size={13} />{t("msg_download")}</a>
                         {!mine && <button onClick={() => save(m.transfer_id!)} className="flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs hover:bg-surface-2"><Save size={13} />{t("msg_save")}</button>}
@@ -218,8 +257,8 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
       {locking && (
         <div className="flex items-center gap-2 border-t border-line bg-surface-2 px-3 py-2">
           <Lock size={14} className="shrink-0 text-muted" />
-          <input type="password" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" placeholder={t("msg_codePh")} aria-label={t("msg_codePh")}
-            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-bg px-2.5 text-[13px] focus:border-accent focus:outline-none" />
+          <span className="min-w-0 flex-1"><PasswordInput value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" placeholder={t("msg_codePh")} aria-label={t("msg_codePh")}
+            className="h-9 w-full rounded-md border border-line bg-bg px-2.5 text-[13px] focus:border-accent focus:outline-none" /></span>
         </div>
       )}
       <form onSubmit={send} className="flex items-end gap-2 border-t border-line p-2.5">

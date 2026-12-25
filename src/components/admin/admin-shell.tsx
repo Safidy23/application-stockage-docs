@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  Activity, FileStack, LayoutDashboard, LogOut, Mail, Menu, MessageSquareText, Settings, Share2, ShieldCheck, UserCircle, Users, X,
+  Activity, FileStack, LayoutDashboard, LogOut, Mail, Menu, MessageSquare, MessageSquareText, Settings, Share2, ShieldCheck, UserCircle, Users, X,
   ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/avatar";
 import { useApp } from "@/components/providers";
+import { NotificationBell } from "@/components/admin/notification-bell";
 import { Preferences } from "@/components/preferences";
 import type { Key } from "@/lib/i18n";
 
@@ -19,6 +20,7 @@ const nav: { href: string; key: Key; icon: LucideIcon }[] = [
   { href: "/admin/files", key: "a_nav_files", icon: FileStack },
   { href: "/admin/shares", key: "a_nav_shares", icon: Share2 },
   { href: "/admin/activity", key: "a_nav_activity", icon: Activity },
+  { href: "/admin/messages", key: "a_nav_messages", icon: MessageSquare },
   { href: "/admin/feedback", key: "a_nav_feedback", icon: MessageSquareText },
   { href: "/admin/newsletter", key: "a_nav_news", icon: Mail },
   { href: "/admin/settings", key: "a_nav_settings", icon: Settings },
@@ -110,6 +112,7 @@ export function AdminShell({ email, name, avatar, children }: { email: string; n
               className="flex h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-muted hover:text-fg">
               <ExternalLink size={16} />
             </Link>
+            <NotificationBell />
             <Preferences />
             <Link href="/admin/profile" title={`${t("profile")} · ${name}`} aria-label={t("profile")}
               className="rounded-full hover:ring-1 hover:ring-accent">

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { logActivity } from "@/lib/activity";
 import { createClient } from "@/lib/supabase/server";
 
 const CATS = ["idea", "bug", "other"];
@@ -23,6 +24,7 @@ export async function submitFeedback(category: string, message: string) {
     user_id: data.user.id, user_email: (data.user.email ?? "").slice(0, 200), category, message: text,
   });
   if (error) return { ok: false as const, error: "failed" as const };
+  await logActivity(supabase, data.user, "feedback.send", text.slice(0, 80));
   revalidatePath("/feedback");
   return { ok: true as const };
 }

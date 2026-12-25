@@ -15,7 +15,8 @@ async function ctx() {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Non authentifié");
   const u = data.user;
-  const label = ((u.user_metadata?.display_name as string | undefined) || u.email || "").slice(0, 80);
+  const label = u.app_metadata?.role === "admin" ? "Administration"
+    : ((u.user_metadata?.display_name as string | undefined) || u.email || "").slice(0, 80);
   return { supabase, user: u, label, admin: createAdmin() };
 }
 

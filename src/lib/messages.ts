@@ -16,7 +16,8 @@ async function labelsOf(ids: string[]) {
   await Promise.all(ids.map(async (id) => {
     const { data } = await admin.auth.admin.getUserById(id);
     const u = data.user;
-    map.set(id, ((u?.user_metadata?.display_name as string | undefined) || u?.email || "?").slice(0, 80));
+    map.set(id, u?.app_metadata?.role === "admin" ? "Administration"
+      : ((u?.user_metadata?.display_name as string | undefined) || u?.email || "?").slice(0, 80));
   }));
   return map;
 }

@@ -66,13 +66,14 @@ export async function loadGroups(gid?: string) {
 }
 
 // Annuaire des personnes inscrites (hors administrateurs, comptes suspendus ou non confirmés).
-export async function loadDirectory(me: string): Promise<Person[]> {
+// « everyone » (administration) : inclut aussi les comptes non confirmés ou suspendus.
+export async function loadDirectory(me: string, everyone = false): Promise<Person[]> {
   const admin = createAdmin();
-  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: everyone ? 500 : 200 });
   const now = Date.now();
   const users = (data?.users ?? []).filter((u) =>
-    u.id !== me && u.email && u.email_confirmed_at && u.app_metadata?.role !== "admin"
-    && !(u.banned_until && new Date(u.banned_until).getTime() > now));
+    u.id !== me && u.email && u.app_metadata?.role !== "admin"
+    && (everyone || (u.email_confirmed_at && !(u.banned_until && new Date(u.banned_until).getTime() > now))));
   const withPhoto = users.filter((u) => u.user_metadata?.avatar_v);
   const signed = withPhoto.length
     ? (await admin.storage.from("files").createSignedUrls(withPhoto.map((u) => `${u.id}/avatar.jpg`), 3600)).data ?? []

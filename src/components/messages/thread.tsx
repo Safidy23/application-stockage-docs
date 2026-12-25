@@ -157,7 +157,7 @@ function LockedBody({ body, mine, plain }: { body: string; mine: boolean; plain?
   );
 }
 
-export function Thread({ me, partner, initial }: { me: string; partner: { id: string; label: string }; initial: Msg[] }) {
+export function Thread({ me, partner, initial, basePath = "/messages" }: { me: string; partner: { id: string; label: string }; initial: Msg[]; basePath?: string }) {
   const { t, lang, toast } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
@@ -267,7 +267,7 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-[360px] flex-col rounded-lg border border-line bg-surface lg:h-[calc(100dvh-11rem)]">
       <div className="flex items-center gap-3 border-b border-line px-3 py-3">
-        <Link href="/messages" aria-label={t("msg_back")} className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 lg:hidden"><ArrowLeft size={18} /></Link>
+        <Link href={basePath} aria-label={t("msg_back")} className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 lg:hidden"><ArrowLeft size={18} /></Link>
         <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-medium uppercase">{partner.label.slice(0, 2)}</span>
         <p className="min-w-0 flex-1 truncate font-medium">{partner.label}</p>
         <span className="flex items-center gap-1 text-xs text-muted" title={t("msg_encNote")}><Lock size={12} />{t("msg_encrypted")}</span>

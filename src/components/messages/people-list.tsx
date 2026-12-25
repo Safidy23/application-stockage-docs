@@ -7,7 +7,7 @@ import { Avatar } from "@/components/avatar";
 import type { Person } from "@/lib/people";
 
 // Toutes les personnes inscrites, visibles directement ; cliquer ouvre la discussion.
-export function PeopleList({ people, current }: { people: Person[]; current?: string }) {
+export function PeopleList({ people, current, basePath = "/messages" }: { people: Person[]; current?: string; basePath?: string }) {
   const { t } = useApp();
   const [q, setQ] = useState("");
   const k = q.trim().toLowerCase();
@@ -23,7 +23,7 @@ export function PeopleList({ people, current }: { people: Person[]; current?: st
         {shown.length === 0 && <li className="px-4 py-6 text-center text-muted">{t("fr_noPeople")}</li>}
         {shown.map((p) => (
           <li key={p.id}>
-            <Link href={`/messages?with=${p.id}`}
+            <Link href={`${basePath}?with=${p.id}`}
               className={`flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2 ${p.id === current ? "bg-surface-2" : ""}`}>
               <Avatar src={p.avatar} label={p.label} className="h-9 w-9 text-xs" />
               <span className="min-w-0 flex-1">

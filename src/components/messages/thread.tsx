@@ -125,6 +125,8 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
   const [picking, setPicking] = useState(false);
+  const [staged, setStaged] = useState<PickFile | null>(null);
+  const [fileCode, setFileCode] = useState("");
   const [locking, setLocking] = useState(false);
   const [code, setCode] = useState("");
   const [plains, setPlains] = useState<Record<string, string>>({});
@@ -185,18 +187,18 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
     });
   };
 
-  const sendAttachment = (f: PickFile) => {
-    setPicking(false);
-    if (locking && code.length < 4) { toast.error(t("msg_codeShort")); return; }
-    const tmp = optimistic({ attach_name: f.name, attach_size: f.size, transfer_id: "pending", attach_category: locking ? "pw:" : null });
+  const sendAttachment = (f: PickFile, pw: string) => {
+    if (pw && pw.length < 4) { toast.error(t("msg_codeShort")); return; }
+    setStaged(null); setFileCode("");
+    const tmp = optimistic({ attach_name: f.name, attach_size: f.size, transfer_id: "pending", attach_category: pw ? "pw:" : null });
     setMsgs((c) => [...c, tmp]);
     start(async () => {
-      const r = await sendFile(partner.id, f.id, "", locking ? code : "").catch(() => null);
+      const r = await sendFile(partner.id, f.id, "", pw).catch(() => null);
       if (r?.ok) {
         setMsgs((c) => {
           const real = c.find((x) => x.id === r.message.id);
           const rest = c.filter((x) => x.id !== tmp.id);
-          return real ? rest : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id, transfer_id: r.transferId, attach_category: (locking ? "pw:" : "") + r.category } : x);
+          return real ? rest : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id, transfer_id: r.transferId, attach_category: (pw ? "pw:" : "") + r.category } : x);
         });
         toast.success(t("msg_sentFile"));
       } else {
@@ -235,7 +237,7 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
               <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[70%] ${mine ? "rounded-br-sm bg-accent text-on-accent" : "rounded-bl-sm border border-line bg-surface-2"}`}>
                 {m.attach_name && (
                   <div className={`mb-1 rounded-lg border p-2.5 ${mine ? "border-white/25" : "border-line bg-bg"}`}>
-                    <p className="flex items-center gap-2 break-all text-[13.5px] font-medium"><FileText size={15} className="shrink-0" />{m.attach_name}</p>
+                    <p className="flex items-center gap-2 break-all text-[13.5px] font-medium">{m.attach_category?.startsWith("pw:") ? <Lock size={15} className="shrink-0" /> : <FileText size={15} className="shrink-0" />}{m.attach_name}</p>
                     <p className={`mt-0.5 flex items-center gap-1 text-xs ${mine ? "opacity-80" : "text-muted"}`}>
                       <Lock size={11} />{m.attach_category?.startsWith("pw:") ? t("msg_fileLocked") : t("msg_encrypted")} · {formatSize(m.attach_size ?? 0)}
                     </p>
@@ -262,6 +264,21 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
         <div ref={endRef} />
       </div>
 
+      {staged && (
+        <div className="fade-in space-y-2 border-t border-line bg-surface-2 px-3 py-2.5">
+          <p className="flex items-center gap-2 text-[13px] font-medium"><FileText size={15} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate">{staged.name}</span>
+            <span className="shrink-0 text-xs font-normal text-muted">{formatSize(staged.size)}</span>
+            <button type="button" onClick={() => setStaged(null)} aria-label={t("cancel")} title={t("cancel")} className="shrink-0 text-muted hover:text-fg"><X size={16} /></button></p>
+          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); sendAttachment(staged, fileCode); }}>
+            <span className="min-w-0 flex-1"><PasswordInput value={fileCode} onChange={(e) => setFileCode(e.target.value)} autoComplete="off" autoFocus placeholder={t("msg_codePh")} aria-label={t("msg_codePh")}
+              className="h-10 w-full rounded-md border border-line bg-bg px-3 text-[13px] focus:border-accent focus:outline-none" /></span>
+            <button type="submit" disabled={!fileCode} aria-label={t("msg_lockSend")} title={t("msg_lockSend")}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent transition-transform hover:bg-accent-soft active:scale-95 disabled:opacity-50"><Lock size={17} /></button>
+            <button type="button" onClick={() => sendAttachment(staged, "")} aria-label={t("msg_sendPlain")} title={t("msg_sendPlain")}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-line text-muted transition-colors hover:bg-bg hover:text-fg active:scale-95"><Send size={17} /></button>
+          </form>
+        </div>
+      )}
       {locking && (
         <div className="flex items-center gap-2 border-t border-line bg-surface-2 px-3 py-2">
           <Lock size={14} className="shrink-0 text-muted" />
@@ -280,7 +297,7 @@ export function Thread({ me, partner, initial }: { me: string; partner: { id: st
         <button disabled={pending && !text.trim()} aria-label={t("msg_send")}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent transition-transform hover:bg-accent-soft active:scale-95 disabled:opacity-60"><Send size={18} /></button>
       </form>
-      {picking && <Picker onPick={sendAttachment} onClose={() => setPicking(false)} />}
+      {picking && <Picker onPick={(f) => { setPicking(false); setStaged(f); setFileCode(""); }} onClose={() => setPicking(false)} />}
     </div>
   );
 }

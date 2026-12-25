@@ -16,13 +16,17 @@ async function patch(fn: (m: Record<string, unknown>, s: ReturnType<typeof readS
   return { ok: true as const };
 }
 
-export const notifMarkRead = () => patch(() => ({ notif_seen_at: new Date().toISOString() }));
+export async function notifMarkRead() {
+  return patch(() => ({ notif_seen_at: new Date().toISOString() }));
+}
 
 // Supprime tout ce qui existe jusqu'à maintenant.
-export const notifClearAll = () => patch(() => {
-  const now = new Date().toISOString();
-  return { notif_seen_at: now, notif_cleared_at: now, notif_dismissed: [] };
-});
+export async function notifClearAll() {
+  return patch(() => {
+    const now = new Date().toISOString();
+    return { notif_seen_at: now, notif_cleared_at: now, notif_dismissed: [] };
+  });
+}
 
 export async function notifDismiss(ids: string[]) {
   const clean = (ids ?? []).filter((i) => typeof i === "string" && i.length < 120).slice(0, 100);

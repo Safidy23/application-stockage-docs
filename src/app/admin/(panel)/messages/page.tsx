@@ -42,7 +42,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                       <span className="truncate font-medium">{c.label}</span>
                       <span className="shrink-0 text-[11px] text-muted">{formatDate(c.last.created_at, lang)}</span>
                     </span>
-                    <span className="block truncate text-[13px] text-muted">{c.last.attach_name ? `📎 ${c.last.attach_name}` : c.last.body.startsWith("enc1:") ? `🔒 ${t("msg_locked")}` : c.last.body}</span>
+                    <span className="block truncate text-[13px] text-muted">{c.last.deleted_at ? `🚫 ${t("mo_deleted")}` : c.last.attach_name ? `📎 ${c.last.attach_name}` : c.last.body.startsWith("enc1:") ? `🔒 ${t("msg_locked")}` : c.last.body}</span>
                   </span>
                   {c.unread > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-medium text-on-accent">{c.unread}</span>}
                 </Link>
@@ -52,7 +52,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
           <PeopleList people={people} current={d.partner?.id} basePath="/admin/messages" />
         </aside>
         {d.partner ? (
-          <Thread key={d.partner.id} me={d.me} partner={d.partner} initial={d.thread} basePath="/admin/messages" />
+          <Thread key={d.partner.id} me={d.me} partner={d.partner} initial={d.thread} reactions={d.reactions} basePath="/admin/messages" />
         ) : (
           <div className="hidden flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line py-24 text-center lg:flex">
             <MessageSquare size={28} className="text-muted" strokeWidth={1.5} /><p className="text-muted">{t("msg_pick")}</p>

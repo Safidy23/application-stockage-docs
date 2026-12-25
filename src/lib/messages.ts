@@ -5,10 +5,24 @@ export type Msg = {
   id: string; sender_id: string; recipient_id: string; sender_label: string; body: string;
   transfer_id: string | null; attach_name: string | null; attach_size: number | null; attach_category: string | null;
   created_at: string; read_at: string | null;
+  reply_to: string | null; edited_at: string | null; deleted_at: string | null; forwarded: boolean;
 };
+export type Reactions = Record<string, Record<string, string>>; // message -> (utilisateur -> emoji)
 export type Conversation = { id: string; label: string; last: Msg; unread: number };
 
-const COLS = "id,sender_id,recipient_id,sender_label,body,transfer_id,attach_name,attach_size,attach_category,created_at,read_at";
+const COLS_OLD = "id,sender_id,recipient_id,sender_label,body,transfer_id,attach_name,attach_size,attach_category,created_at,read_at";
+const COLS = COLS_OLD + ",reply_to,edited_at,deleted_at,forwarded";
+const DEFAULTS = { reply_to: null, edited_at: null, deleted_at: null, forwarded: false };
+
+// Réactions d'une liste de messages (table message_reactions ou group_message_reactions).
+export async function loadReactions(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], table: string, ids: string[]): Promise<Reactions> {
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase.from(table).select("message_id,user_id,emoji").in("message_id", ids);
+  if (error) return {};
+  const out: Reactions = {};
+  for (const r of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) (out[r.message_id] ??= {})[r.user_id] = r.emoji;
+  return out;
+}
 
 async function labelsOf(ids: string[]) {
   const admin = createAdmin();
@@ -24,9 +38,10 @@ async function labelsOf(ids: string[]) {
 
 export async function loadMessaging(withId?: string) {
   const { supabase, user } = await requireUser();
-  const { data, error } = await supabase.from("messages").select(COLS).order("created_at", { ascending: false }).limit(500);
-  if (error) return { available: false as const };
-  const all = (data ?? []) as Msg[];
+  let res = await supabase.from("messages").select(COLS).order("created_at", { ascending: false }).limit(500);
+  if (res.error) res = (await supabase.from("messages").select(COLS_OLD).order("created_at", { ascending: false }).limit(500)) as typeof res; // migration 0010 absente
+  if (res.error) return { available: false as const };
+  const all = ((res.data ?? []) as unknown as Partial<Msg>[]).map((m) => ({ ...DEFAULTS, ...m })) as Msg[];
 
   const byPartner = new Map<string, Msg[]>();
   for (const m of all) {
@@ -42,8 +57,9 @@ export async function loadMessaging(withId?: string) {
     unread: ms.filter((m) => m.recipient_id === user.id && !m.read_at).length,
   }));
   const thread = withId ? (byPartner.get(withId) ?? []).slice(0, 200).reverse() : [];
+  const reactions = await loadReactions(supabase, "message_reactions", thread.map((m) => m.id));
   return {
     available: true as const, me: user.id, conversations,
-    partner: withId ? { id: withId, label: labels.get(withId) ?? "?" } : null, thread,
+    partner: withId ? { id: withId, label: labels.get(withId) ?? "?" } : null, thread, reactions,
   };
 }

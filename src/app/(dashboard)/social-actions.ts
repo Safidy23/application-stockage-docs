@@ -153,14 +153,14 @@ export async function deleteGroup(groupId: string) {
   return { ok: !error };
 }
 
-export async function sendGroupMessage(groupId: string, body: string) {
+export async function sendGroupMessage(groupId: string, body: string, replyTo?: string) {
   const { user, label, admin } = await ctx();
   const text = String(body ?? "").trim().slice(0, 2000);
   if (!text || !uuid.test(groupId)) return { ok: false as const };
   const { data: m } = await admin.from("group_members").select("user_id").eq("group_id", groupId).eq("user_id", user.id).maybeSingle();
   if (!m) return { ok: false as const };
   const { data, error } = await admin.from("group_messages")
-    .insert({ group_id: groupId, sender_id: user.id, sender_label: label, body: text }).select("id,created_at").single();
+    .insert({ group_id: groupId, sender_id: user.id, sender_label: label, body: text, ...(replyTo && uuid.test(replyTo) ? { reply_to: replyTo } : {}) }).select("id,created_at").single();
   if (error) return { ok: false as const };
   return { ok: true as const, id: data.id as string };
 }

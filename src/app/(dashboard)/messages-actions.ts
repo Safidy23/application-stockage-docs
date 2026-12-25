@@ -40,7 +40,7 @@ export async function findUser(email: string) {
   return { ok: true as const, id: data.id as string };
 }
 
-export async function sendMessage(recipientId: string, body: string) {
+export async function sendMessage(recipientId: string, body: string, replyTo?: string) {
   const { user, label, admin } = await ctx();
   const raw = String(body ?? "").trim();
   const locked = raw.startsWith("enc1:");
@@ -49,7 +49,7 @@ export async function sendMessage(recipientId: string, body: string) {
   if (!text || text.length > 2000) return { ok: false as const, error: "empty" as const };
   if (!(await recipientExists(admin, recipientId, user.id))) return { ok: false as const, error: "notfound" as const };
   const { data, error } = await admin.from("messages")
-    .insert({ sender_id: user.id, recipient_id: recipientId, sender_label: label, body: text })
+    .insert({ sender_id: user.id, recipient_id: recipientId, sender_label: label, body: text, ...(replyTo && uuid.test(replyTo) ? { reply_to: replyTo } : {}) })
     .select("id,created_at").single();
   if (error) { console.error("sendMessage", error.message); return { ok: false as const, error: "failed" as const }; }
   return { ok: true as const, message: data as Sent };

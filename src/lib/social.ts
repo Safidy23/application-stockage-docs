@@ -1,3 +1,4 @@
+import { loadReactions, type Reactions } from "@/lib/messages";
 import { peopleOf, type Person } from "@/lib/people";
 import { requireUser } from "@/lib/queries";
 import { createAdmin } from "@/lib/supabase/server";
@@ -22,7 +23,19 @@ export async function loadFriends() {
   };
 }
 
-export type GroupMsg = { id: string; group_id: string; sender_id: string; sender_label: string; body: string; created_at: string };
+export type GroupMsg = {
+  id: string; group_id: string; sender_id: string; sender_label: string; body: string; created_at: string;
+  reply_to: string | null; edited_at: string | null; deleted_at: string | null; forwarded: boolean;
+};
+const GM_OLD = "id,group_id,sender_id,sender_label,body,created_at";
+const GM_NEW = GM_OLD + ",reply_to,edited_at,deleted_at,forwarded";
+const GM_DEFAULTS = { reply_to: null, edited_at: null, deleted_at: null, forwarded: false };
+// Lit les messages avec les nouvelles colonnes, ou avec les anciennes si la migration 0010 n'est pas exécutée.
+async function gmSelect(run: (cols: string) => PromiseLike<{ data: unknown; error: unknown }>) {
+  let r = await run(GM_NEW);
+  if (r.error) r = await run(GM_OLD);
+  return ((r.data ?? []) as Partial<GroupMsg>[]).map((m) => ({ ...GM_DEFAULTS, ...m })) as GroupMsg[];
+}
 export type GroupInfo = { id: string; name: string; owner_id: string; members: number; last: GroupMsg | null };
 
 export async function loadGroups(gid?: string) {
@@ -30,27 +43,25 @@ export async function loadGroups(gid?: string) {
   const mine = await supabase.from("group_members").select("group_id").eq("user_id", user.id);
   if (mine.error) return { available: false as const };
   const ids = ((mine.data ?? []) as { group_id: string }[]).map((m) => m.group_id);
-  if (ids.length === 0) return { available: true as const, me: user.id, groups: [] as GroupInfo[], active: null, thread: [] as GroupMsg[], members: [] as (Person & { role: string })[], joinKey: null as string | null, keysAvailable: true };
+  if (ids.length === 0) return { available: true as const, me: user.id, groups: [] as GroupInfo[], active: null, thread: [] as GroupMsg[], members: [] as (Person & { role: string })[], joinKey: null as string | null, keysAvailable: true, reactions: {} as Reactions };
 
-  const [{ data: gs }, { data: ms }, { data: msgs }] = await Promise.all([
+  const [{ data: gs }, { data: ms }, messages] = await Promise.all([
     supabase.from("groups").select("id,name,owner_id").in("id", ids),
     createAdmin().from("group_members").select("group_id,user_id,role").in("group_id", ids),
-    supabase.from("group_messages").select("id,group_id,sender_id,sender_label,body,created_at").in("group_id", ids)
-      .order("created_at", { ascending: false }).limit(300),
+    gmSelect((cols) => supabase.from("group_messages").select(cols).in("group_id", ids).order("created_at", { ascending: false }).limit(300)),
   ]);
   const members = (ms ?? []) as { group_id: string; user_id: string; role: string }[];
-  const messages = (msgs ?? []) as GroupMsg[];
   const groups: GroupInfo[] = ((gs ?? []) as { id: string; name: string; owner_id: string }[]).map((g) => ({
     ...g, members: members.filter((m) => m.group_id === g.id).length, last: messages.find((m) => m.group_id === g.id) ?? null,
   })).sort((a, b) => (b.last?.created_at ?? "").localeCompare(a.last?.created_at ?? ""));
 
   const active = gid ? groups.find((g) => g.id === gid) ?? null : null;
   let thread: GroupMsg[] = [];
+  let reactions: Reactions = {};
   let people: (Person & { role: string })[] = [];
   if (active) {
-    const { data } = await supabase.from("group_messages").select("id,group_id,sender_id,sender_label,body,created_at")
-      .eq("group_id", active.id).order("created_at", { ascending: false }).limit(200);
-    thread = ((data ?? []) as GroupMsg[]).reverse();
+    thread = (await gmSelect((cols) => supabase.from("group_messages").select(cols).eq("group_id", active.id).order("created_at", { ascending: false }).limit(200))).reverse();
+    reactions = await loadReactions(supabase, "group_message_reactions", thread.map((m) => m.id));
     const gm = members.filter((m) => m.group_id === active.id);
     const map = await peopleOf(gm.map((m) => m.user_id));
     people = gm.flatMap((m) => { const p = map.get(m.user_id); return p ? [{ ...p, role: m.role }] : []; });
@@ -62,7 +73,7 @@ export async function loadGroups(gid?: string) {
     const k = await createAdmin().from("groups").select("join_key").eq("id", active.id).maybeSingle();
     if (k.error) keysAvailable = false; else joinKey = (k.data as { join_key: string | null } | null)?.join_key ?? null;
   }
-  return { available: true as const, me: user.id, groups, active, thread, members: people, joinKey, keysAvailable };
+  return { available: true as const, me: user.id, groups, active, thread, members: people, joinKey, keysAvailable, reactions };
 }
 
 // Annuaire des personnes inscrites (hors administrateurs, comptes suspendus ou non confirmés).

@@ -45,7 +45,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
                       {g.last && <span className="shrink-0 text-[11px] text-muted">{formatDate(g.last.created_at, lang)}</span>}
                     </span>
                     <span className="block truncate text-[13px] text-muted">
-                      {g.last ? `${g.last.sender_label}: ${g.last.body}` : `${g.members} ${t("gr_members").toLowerCase()}`}
+                      {g.last ? `${g.last.sender_label}: ${g.last.deleted_at ? t("mo_deleted") : g.last.body}` : `${g.members} ${t("gr_members").toLowerCase()}`}
                     </span>
                   </span>
                 </Link>
@@ -54,7 +54,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           </ul>
         </aside>
         {d.active ? (
-          <GroupThread key={d.active.id} me={d.me} group={d.active} initial={d.thread} members={d.members} addable={people} joinKey={d.joinKey} keysAvailable={d.keysAvailable} />
+          <GroupThread key={d.active.id} me={d.me} group={d.active} initial={d.thread} reactions={d.reactions} members={d.members} addable={people} joinKey={d.joinKey} keysAvailable={d.keysAvailable} />
         ) : (
           <div className="hidden flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line py-24 text-center lg:flex">
             <Users size={28} className="text-muted" strokeWidth={1.5} />

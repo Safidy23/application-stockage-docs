@@ -8,7 +8,9 @@ import { isLocked, lockText, unlockText, MAX_LOCKED_CHARS } from "@/lib/lock";
 import { PasswordInput } from "@/components/password-input";
 import { createClient } from "@/lib/supabase/client";
 import { formatSize } from "@/lib/format";
-import type { Msg } from "@/lib/messages";
+import type { Msg, Reactions } from "@/lib/messages";
+import { ComposerBar, CopyIcon, DeleteIcon, EditIcon, ForwardDialog, ForwardIcon, MenuButton, MessageSheet, ReactionChips, ReplyIcon, ReplyQuote, type SheetAction } from "@/components/messages/msg-ui";
+import { deleteMessage, editMessage, forwardMessage, reactMessage } from "@/app/(dashboard)/message-ops-actions";
 import { listMyFiles, markRead, saveTransfer, sendFile, sendMessage, type PickFile } from "@/app/(dashboard)/messages-actions";
 
 const time = (iso: string, locale: string) => new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
@@ -157,7 +159,7 @@ function LockedBody({ body, mine, plain }: { body: string; mine: boolean; plain?
   );
 }
 
-export function Thread({ me, partner, initial, basePath = "/messages" }: { me: string; partner: { id: string; label: string }; initial: Msg[]; basePath?: string }) {
+export function Thread({ me, partner, initial, reactions = {}, basePath = "/messages" }: { me: string; partner: { id: string; label: string }; initial: Msg[]; reactions?: Reactions; basePath?: string }) {
   const { t, lang, toast } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
@@ -168,6 +170,12 @@ export function Thread({ me, partner, initial, basePath = "/messages" }: { me: s
   const [locking, setLocking] = useState(false);
   const [code, setCode] = useState("");
   const [plains, setPlains] = useState<Record<string, string>>({});
+  const [reacts, setReacts] = useState<Reactions>(reactions);
+  const [replyTo, setReplyTo] = useState<Msg | null>(null);
+  const [editing, setEditing] = useState<Msg | null>(null);
+  const [sheet, setSheet] = useState<Msg | null>(null);
+  const [forwarding, setForwarding] = useState<Msg | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
   const locale = lang === "en" ? "en-GB" : lang === "mg" ? "fr-MG" : "fr-FR";
@@ -199,6 +207,15 @@ export function Thread({ me, partner, initial, basePath = "/messages" }: { me: s
         const id = (p.old as { id?: string }).id;
         if (id) setMsgs((cur) => cur.filter((x) => x.id !== id));
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, (p) => {
+        if (p.eventType === "DELETE") {
+          const o = p.old as { message_id?: string; user_id?: string };
+          if (o.message_id && o.user_id) setReacts((c) => { const n = { ...c, [o.message_id!]: { ...(c[o.message_id!] ?? {}) } }; delete n[o.message_id!][o.user_id!]; return n; });
+        } else {
+          const r = p.new as { message_id: string; user_id: string; emoji: string };
+          setReacts((c) => ({ ...c, [r.message_id]: { ...(c[r.message_id] ?? {}), [r.user_id]: r.emoji } }));
+        }
+      })
       .subscribe();
     return () => { void supabase.removeChannel(ch); };
   }, [me, partner.id, upsert]);
@@ -208,24 +225,36 @@ export function Thread({ me, partner, initial, basePath = "/messages" }: { me: s
   const optimistic = (over: Partial<Msg>): Msg => ({
     id: `tmp-${crypto.randomUUID()}`, sender_id: me, recipient_id: partner.id, sender_label: "", body: "",
     transfer_id: null, attach_name: null, attach_size: null, attach_category: null,
-    created_at: new Date().toISOString(), read_at: null, ...over,
+    created_at: new Date().toISOString(), read_at: null, reply_to: null, edited_at: null, deleted_at: null, forwarded: false, ...over,
   });
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     const plain = text.trim();
     if (!plain) return;
+    if (editing) {
+      const target = editing;
+      setText(""); setEditing(null);
+      const before = target.body;
+      setMsgs((c) => c.map((x) => x.id === target.id ? { ...x, body: plain, edited_at: new Date().toISOString() } : x));
+      start(async () => {
+        const r = await editMessage("dm", target.id, plain).catch(() => null);
+        if (!r?.ok) { setMsgs((c) => c.map((x) => x.id === target.id ? { ...x, body: before, edited_at: target.edited_at } : x)); toast.error(r?.error === "missing" ? t("mo_missing") : t("actionFailed")); }
+      });
+      return;
+    }
     if (locking && code.length < 4) { toast.error(t("msg_codeShort")); return; }
-    setText("");
+    const quoted = replyTo;
+    setText(""); setReplyTo(null);
     start(async () => {
       const body = locking ? await lockText(plain, code) : plain;
-      if (body.length > 2000) { setText(plain); toast.error(t("msg_tooLong")); return; }
-      const tmp = optimistic({ body });
+      if (body.length > 2000) { setText(plain); setReplyTo(quoted); toast.error(t("msg_tooLong")); return; }
+      const tmp = optimistic({ body, reply_to: quoted?.id ?? null });
       setMsgs((c) => [...c, tmp]);
-      const r = await sendMessage(partner.id, body).catch(() => null);
+      const r = await sendMessage(partner.id, body, quoted?.id).catch(() => null);
       if (r?.ok && locking) setPlains((p) => ({ ...p, [r.message.id]: plain }));
       if (r?.ok) setMsgs((c) => c.some((x) => x.id === r.message.id) ? c.filter((x) => x.id !== tmp.id) : c.map((x) => x.id === tmp.id ? { ...x, id: r.message.id } : x));
-      else { setMsgs((c) => c.filter((x) => x.id !== tmp.id)); setText(plain); toast.error(r?.error === "notfound" ? t("msg_notFound") : t("actionFailed")); }
+      else { setMsgs((c) => c.filter((x) => x.id !== tmp.id)); setText(plain); setReplyTo(quoted); toast.error(r?.error === "notfound" ? t("msg_notFound") : t("actionFailed")); }
     });
   };
 
@@ -264,6 +293,51 @@ export function Thread({ me, partner, initial, basePath = "/messages" }: { me: s
     return false;
   };
 
+  const byId = new Map(msgs.map((m) => [m.id, m]));
+  const who = (m: Msg) => (m.sender_id === me ? t("mo_you") : partner.label);
+  const snippet = (m: Msg) => m.deleted_at ? t("mo_deleted") : m.attach_name ? `📎 ${m.attach_name}` : isLocked(m.body) ? `🔒 ${t("msg_locked")}` : m.body.slice(0, 90);
+
+  const react = (m: Msg, emoji: string) => {
+    const cur = reacts[m.id]?.[me];
+    const next = cur === emoji ? null : emoji;
+    const apply = (e: string | null) => setReacts((c) => {
+      const mm = { ...(c[m.id] ?? {}) };
+      if (e === null) delete mm[me]; else mm[me] = e;
+      return { ...c, [m.id]: mm };
+    });
+    apply(next);
+    void reactMessage("dm", m.id, next).then((r) => { if (!r.ok) { apply(cur ?? null); toast.error(r.error === "missing" ? t("mo_missing") : t("actionFailed")); } }).catch(() => apply(cur ?? null));
+  };
+  const copyMsg = async (m: Msg) => {
+    const txt = isLocked(m.body) ? plains[m.id] : m.body;
+    if (!txt) { toast.error(t("mo_cantCopy")); return; }
+    try { await navigator.clipboard.writeText(txt); toast.success(t("mo_copied")); } catch { toast.error(t("actionFailed")); }
+  };
+  const remove = (m: Msg) => {
+    setMsgs((c) => c.map((x) => x.id === m.id ? { ...x, body: "", deleted_at: new Date().toISOString(), attach_name: null, transfer_id: null } : x));
+    if (replyTo?.id === m.id) setReplyTo(null);
+    void deleteMessage("dm", m.id).then((r) => { if (!r.ok) { setMsgs((c) => c.map((x) => x.id === m.id ? m : x)); toast.error(t("actionFailed")); } }).catch(() => setMsgs((c) => c.map((x) => x.id === m.id ? m : x)));
+  };
+  const forward = (m: Msg, target: { type: "user" | "group"; id: string }) => {
+    setForwarding(null);
+    start(async () => {
+      const r = await forwardMessage("dm", m.id, target).catch(() => null);
+      if (r?.ok) toast.success(t("mo_forwardOk")); else toast.error(r?.error === "file-group" ? t("mo_fileGroup") : t("actionFailed"));
+    });
+  };
+  const actionsFor = (m: Msg): SheetAction[] => {
+    const mine = m.sender_id === me;
+    const plain = !isLocked(m.body) && !m.attach_name;
+    const list: SheetAction[] = [
+      { key: "reply", label: t("mo_reply"), icon: ReplyIcon, run: () => { setEditing(null); setReplyTo(m); inputRef.current?.focus(); } },
+      { key: "forward", label: t("mo_forward"), icon: ForwardIcon, run: () => setForwarding(m) },
+    ];
+    if (m.body) list.push({ key: "copy", label: t("mo_copy"), icon: CopyIcon, run: () => void copyMsg(m) });
+    if (mine && plain && m.body) list.push({ key: "edit", label: t("mo_edit"), icon: EditIcon, run: () => { setReplyTo(null); setEditing(m); setText(m.body); inputRef.current?.focus(); } });
+    if (mine) list.push({ key: "delete", label: t("mo_delete"), icon: DeleteIcon, danger: true, run: () => remove(m) });
+    return list;
+  };
+
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-[360px] flex-col rounded-lg border border-line bg-surface lg:h-[calc(100dvh-11rem)]">
       <div className="flex items-center gap-3 border-b border-line px-3 py-3">
@@ -277,38 +351,53 @@ export function Thread({ me, partner, initial, basePath = "/messages" }: { me: s
         {msgs.length === 0 && <p className="py-10 text-center text-muted">{t("msg_startThread")}</p>}
         {msgs.map((m) => {
           const mine = m.sender_id === me;
+          const quoted = m.reply_to ? byId.get(m.reply_to) : undefined;
+          const tmp = m.id.startsWith("tmp-");
           return (
-            <div key={m.id} className={`fade-in flex ${mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[70%] ${mine ? "rounded-br-sm bg-accent text-on-accent" : "rounded-bl-sm border border-line bg-surface-2"}`}>
-                {m.attach_name && (
-                  <div className={`mb-1 rounded-lg border p-2.5 ${mine ? "border-white/25" : "border-line bg-bg"}`}>
-                    <p className="flex items-center gap-2 break-all text-[13.5px] font-medium">{m.attach_category?.startsWith("pw:") ? <Lock size={15} className="shrink-0" /> : <FileText size={15} className="shrink-0" />}{m.attach_name}</p>
-                    <p className={`mt-0.5 flex items-center gap-1 text-xs ${mine ? "opacity-80" : "text-muted"}`}>
-                      <Lock size={11} />{m.attach_category?.startsWith("pw:") ? t("msg_fileLocked") : t("msg_encrypted")} · {formatSize(m.attach_size ?? 0)}
-                    </p>
-                    {m.transfer_id && m.transfer_id !== "pending" && m.attach_category?.startsWith("pw:") && (
-                      <LockedAttach id={m.transfer_id} mine={mine} name={m.attach_name} save={saveLocked} />
-                    )}
-                    {m.transfer_id && m.transfer_id !== "pending" && !m.attach_category?.startsWith("pw:") && (
-                      <div className="mt-2 flex gap-2">
-                        <a href={`/api/transfers/${m.transfer_id}`} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs ${mine ? "border-white/40" : "border-line hover:bg-surface-2"}`}><Download size={13} />{t("msg_download")}</a>
-                        {!mine && <button onClick={() => save(m.transfer_id!)} className="flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs hover:bg-surface-2"><Save size={13} />{t("msg_save")}</button>}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {m.body && (isLocked(m.body) ? <LockedBody body={m.body} mine={mine} plain={plains[m.id]} /> : <p className="whitespace-pre-wrap break-words">{m.body}</p>)}
-                <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${mine ? "opacity-75" : "text-muted"}`}>
-                  {time(m.created_at, locale)}
-                  {mine && (m.read_at ? <CheckCheck size={13} aria-label={t("msg_read")} /> : <Check size={13} />)}
-                </p>
+            <div key={m.id} className={`fade-in flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
+              <div className={`group flex w-full items-end gap-1 ${mine ? "flex-row-reverse" : ""}`}>
+                <div className={`min-w-0 max-w-[82%] rounded-2xl px-3.5 py-2 sm:max-w-[70%] ${m.deleted_at ? "rounded-bl-sm border border-dashed border-line text-muted" : mine ? "rounded-br-sm bg-accent text-on-accent" : "rounded-bl-sm border border-line bg-surface-2"}`}>
+                  {m.deleted_at ? <p className="italic">🚫 {t("mo_deleted")}</p> : (
+                    <>
+                      {m.forwarded && <p className={`mb-0.5 flex items-center gap-1 text-[11.5px] italic ${mine ? "opacity-80" : "text-muted"}`}><ForwardIcon size={12} />{t("mo_forwarded")}</p>}
+                      {m.reply_to && <ReplyQuote mine={mine} label={quoted ? who(quoted) : t("mo_reply")} text={quoted ? snippet(quoted) : "…"} />}
+                      {m.attach_name && (
+                        <div className={`mb-1 rounded-lg border p-2.5 ${mine ? "border-white/25" : "border-line bg-bg"}`}>
+                          <p className="flex items-center gap-2 break-all text-[13.5px] font-medium">{m.attach_category?.startsWith("pw:") ? <Lock size={15} className="shrink-0" /> : <FileText size={15} className="shrink-0" />}{m.attach_name}</p>
+                          <p className={`mt-0.5 flex items-center gap-1 text-xs ${mine ? "opacity-80" : "text-muted"}`}>
+                            <Lock size={11} />{m.attach_category?.startsWith("pw:") ? t("msg_fileLocked") : t("msg_encrypted")} · {formatSize(m.attach_size ?? 0)}
+                          </p>
+                          {m.transfer_id && m.transfer_id !== "pending" && m.attach_category?.startsWith("pw:") && (
+                            <LockedAttach id={m.transfer_id} mine={mine} name={m.attach_name} save={saveLocked} />
+                          )}
+                          {m.transfer_id && m.transfer_id !== "pending" && !m.attach_category?.startsWith("pw:") && (
+                            <div className="mt-2 flex gap-2">
+                              <a href={`/api/transfers/${m.transfer_id}`} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs ${mine ? "border-white/40" : "border-line hover:bg-surface-2"}`}><Download size={13} />{t("msg_download")}</a>
+                              {!mine && <button onClick={() => save(m.transfer_id!)} className="flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs hover:bg-surface-2"><Save size={13} />{t("msg_save")}</button>}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {m.body && (isLocked(m.body) ? <LockedBody body={m.body} mine={mine} plain={plains[m.id]} /> : <p className="whitespace-pre-wrap break-words">{m.body}</p>)}
+                      <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${mine ? "opacity-75" : "text-muted"}`}>
+                        {m.edited_at && <span>{t("mo_edited")} ·</span>}
+                        {time(m.created_at, locale)}
+                        {mine && (m.read_at ? <CheckCheck size={13} aria-label={t("msg_read")} /> : <Check size={13} />)}
+                      </p>
+                    </>
+                  )}
+                </div>
+                {!m.deleted_at && !tmp && <MenuButton onClick={() => setSheet(m)} />}
               </div>
+              {!m.deleted_at && <ReactionChips map={reacts[m.id]} me={me} mine={mine} onToggle={(e) => react(m, e)} />}
             </div>
           );
         })}
         <div ref={endRef} />
       </div>
 
+      {replyTo && <ComposerBar kind="reply" label={who(replyTo)} text={snippet(replyTo)} onClose={() => setReplyTo(null)} />}
+      {editing && <ComposerBar kind="edit" label="" text={snippet(editing)} onClose={() => { setEditing(null); setText(""); }} />}
       {staged && (
         <div className="fade-in space-y-2 border-t border-line bg-surface-2 px-3 py-2.5">
           <p className="flex items-center gap-2 text-[13px] font-medium"><FileText size={15} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate">{staged.name}</span>
@@ -336,12 +425,14 @@ export function Thread({ me, partner, initial, basePath = "/messages" }: { me: s
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg active:scale-95"><Paperclip size={19} /></button>
         <button type="button" onClick={() => setLocking((v) => !v)} aria-pressed={locking} aria-label={t("msg_lock")} title={locking ? t("msg_lockHint") : t("msg_lock")}
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors active:scale-95 ${locking ? "bg-accent text-on-accent" : "text-muted hover:bg-surface-2 hover:text-fg"}`}><Lock size={19} /></button>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={locking ? MAX_LOCKED_CHARS : 2000} placeholder={t("msg_type")}
+        <textarea ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={locking ? MAX_LOCKED_CHARS : 2000} placeholder={t("msg_type")}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-md border border-line bg-bg px-3 py-2.5 focus:border-accent focus:outline-none" />
         <button disabled={pending && !text.trim()} aria-label={t("msg_send")}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent transition-transform hover:bg-accent-soft active:scale-95 disabled:opacity-60"><Send size={18} /></button>
       </form>
+      {sheet && <MessageSheet myEmoji={reacts[sheet.id]?.[me]} getActions={() => actionsFor(sheet)} onReact={(e) => react(sheet, e)} onClose={() => setSheet(null)} />}
+      {forwarding && <ForwardDialog fileNote={Boolean(forwarding.attach_name)} onPick={(tg) => forward(forwarding, tg)} onClose={() => setForwarding(null)} />}
       {picking && <Picker onPick={(f) => { setPicking(false); setStaged(f); setFileCode(""); }} onClose={() => setPicking(false)} />}
     </div>
   );

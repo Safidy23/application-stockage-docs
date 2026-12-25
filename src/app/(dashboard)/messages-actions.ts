@@ -61,18 +61,18 @@ export async function markRead(partnerId: string) {
     .eq("recipient_id", user.id).eq("sender_id", partnerId).is("read_at", null);
 }
 
-export type PickFile = { id: string; name: string; size: number };
+export type PickFile = { id: string; name: string; size: number; big?: boolean };
 
 export async function listMyFiles(): Promise<PickFile[]> {
   const { supabase } = await ctx();
   let res = await supabase.from("files").select("id,file_name,file_size,is_vault").is("deleted_at", null)
-    .lte("file_size", MAX_TRANSFER_BYTES).order("created_at", { ascending: false }).limit(200);
+    .order("created_at", { ascending: false }).limit(300);
   if (res.error) {
     res = (await supabase.from("files").select("id,file_name,file_size").is("deleted_at", null)
-      .lte("file_size", MAX_TRANSFER_BYTES).order("created_at", { ascending: false }).limit(200)) as typeof res;
+      .order("created_at", { ascending: false }).limit(300)) as typeof res;
   }
   return ((res.data ?? []) as { id: string; file_name: string; file_size: number; is_vault?: boolean }[])
-    .filter((f) => !f.is_vault).map((f) => ({ id: f.id, name: f.file_name, size: f.file_size }));
+    .filter((f) => !f.is_vault).map((f) => ({ id: f.id, name: f.file_name, size: f.file_size, big: f.file_size > MAX_TRANSFER_BYTES }));
 }
 
 // Transfert : copie chiffrée du document, remise au destinataire sous forme de message.

@@ -16,7 +16,9 @@ const time = (iso: string, locale: string) => new Date(iso).toLocaleTimeString(l
 function Picker({ onPick, onClose }: { onPick: (f: PickFile) => void; onClose: () => void }) {
   const { t } = useApp();
   const [files, setFiles] = useState<PickFile[] | null>(null);
+  const [q, setQ] = useState("");
   useEffect(() => { listMyFiles().then(setFiles).catch(() => setFiles([])); }, []);
+  const shown = (files ?? []).filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4">
       <button aria-label={t("cancel")} className="fade-in absolute inset-0 bg-black/60" onClick={onClose} />
@@ -25,15 +27,21 @@ function Picker({ onPick, onClose }: { onPick: (f: PickFile) => void; onClose: (
           <h2 className="font-medium">{t("msg_chooseFile")}</h2>
           <button aria-label={t("cancel")} onClick={onClose} className="text-muted hover:text-fg"><X size={18} /></button>
         </div>
+        {files && files.length > 6 && (
+          <div className="border-b border-line p-2.5">
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fr_filter")} aria-label={t("fr_filter")}
+              className="h-9 w-full rounded-md border border-line bg-bg px-3 text-[13px] focus:border-accent focus:outline-none" />
+          </div>
+        )}
         <div className="overflow-y-auto pb-[env(safe-area-inset-bottom)]">
           {files === null ? <p className="p-4 text-muted">…</p>
             : files.length === 0 ? <p className="p-4 text-muted">{t("msg_noFiles")}</p>
-            : files.map((f) => (
-              <button key={f.id} onClick={() => onPick(f)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2">
+            : shown.map((f) => (
+              <button key={f.id} disabled={f.big} onClick={() => onPick(f)}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent">
                 <FileText size={17} className="shrink-0 text-muted" />
                 <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                <span className="shrink-0 text-xs text-muted">{formatSize(f.size)}</span>
+                <span className="shrink-0 text-xs text-muted">{f.big ? t("msg_tooBig") : formatSize(f.size)}</span>
               </button>
             ))}
         </div>

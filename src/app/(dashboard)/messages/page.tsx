@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { MessageSquare } from "lucide-react";
+import { PeopleList } from "@/components/messages/people-list";
+import { loadDirectory } from "@/lib/social";
 import { NewChat } from "@/components/messages/new-chat";
 import { Thread } from "@/components/messages/thread";
 import { PageHeader } from "@/components/layout/page-header";
@@ -14,6 +16,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const raw = (await searchParams).with;
   const withId = raw && /^[0-9a-f-]{36}$/i.test(raw) ? raw : undefined;
   const d = await loadMessaging(withId);
+  const people = d.available ? await loadDirectory(d.me).catch(() => []) : [];
 
   if (!d.available) {
     return (
@@ -49,6 +52,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
               </li>
             ))}
           </ul>
+          <PeopleList people={people} current={d.partner?.id} />
         </aside>
         {d.partner ? (
           <Thread key={d.partner.id} me={d.me} partner={d.partner} initial={d.thread} />

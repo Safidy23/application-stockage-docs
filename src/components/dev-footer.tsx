@@ -1,4 +1,5 @@
 import { ExternalLink } from "lucide-react";
+import { InstallApp } from "@/components/pwa";
 import { NewsletterForm } from "@/components/newsletter/newsletter-form";
 import { FollowButton } from "@/components/follow-button";
 import { getT } from "@/lib/i18n-server";
@@ -37,6 +38,7 @@ export async function DevFooter({ className = "" }: { className?: string }) {
         </a>
       )}
       <FollowButton initialFollowing={following} initialCount={count} loggedIn={loggedIn} />
+      <InstallApp />
       </div>
     </footer>
   );

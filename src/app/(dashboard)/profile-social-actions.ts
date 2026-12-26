@@ -38,7 +38,7 @@ export async function reactProfile(profileId: string, emoji: string | null) {
   return { ok: true as const };
 }
 
-export async function addProfileComment(profileId: string, body: string) {
+export async function addProfileComment(profileId: string, body: string, parentId?: string | null) {
   const { user, label, admin } = await ctx();
   const text = String(body ?? "").trim().slice(0, 500);
   if (!text) return { ok: false as const, error: "empty" as const };
@@ -47,7 +47,16 @@ export async function addProfileComment(profileId: string, body: string) {
   const { count, error: e0 } = await admin.from("profile_comments").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", since);
   if (e0) return { ok: false as const, error: "missing" as const };
   if ((count ?? 0) >= 30) return { ok: false as const, error: "rate" as const };
-  const { error } = await admin.from("profile_comments").insert({ profile_id: profileId, user_id: user.id, user_label: label, body: text });
+  const row: Record<string, unknown> = { profile_id: profileId, user_id: user.id, user_label: label, body: text };
+  if (parentId) {
+    if (!uuid.test(parentId)) return { ok: false as const, error: "failed" as const };
+    const { data: par, error: pe } = await admin.from("profile_comments").select("id,profile_id,parent_id").eq("id", parentId).maybeSingle();
+    if (pe) return { ok: false as const, error: "missing" as const };
+    if (!par || par.profile_id !== profileId) return { ok: false as const, error: "failed" as const };
+    // Un seul niveau de réponses : répondre à une réponse rattache à son commentaire d'origine.
+    row.parent_id = par.parent_id ?? par.id;
+  }
+  const { error } = await admin.from("profile_comments").insert(row);
   if (error) return { ok: false as const, error: "failed" as const };
   revalidatePath(`/people/${profileId}`);
   return { ok: true as const };
@@ -60,6 +69,22 @@ export async function deleteProfileComment(commentId: string) {
   const { data: c } = await admin.from("profile_comments").select("id,user_id,profile_id").eq("id", commentId).maybeSingle();
   if (!c || (c.user_id !== user.id && c.profile_id !== user.id)) return { ok: false as const };
   await admin.from("profile_comments").delete().eq("id", commentId);
+  revalidatePath(`/people/${c.profile_id}`);
+  return { ok: true as const };
+}
+
+export async function reactComment(commentId: string, emoji: string | null) {
+  const { user, admin } = await ctx();
+  if (!uuid.test(commentId)) return { ok: false as const, error: "failed" as const };
+  const { data: c } = await admin.from("profile_comments").select("id,profile_id").eq("id", commentId).maybeSingle();
+  if (!c) return { ok: false as const, error: "failed" as const };
+  if (emoji === null) {
+    await admin.from("profile_comment_reactions").delete().eq("comment_id", commentId).eq("user_id", user.id);
+  } else {
+    if (!EMOJIS.includes(emoji)) return { ok: false as const, error: "failed" as const };
+    const { error } = await admin.from("profile_comment_reactions").upsert({ comment_id: commentId, user_id: user.id, emoji }, { onConflict: "comment_id,user_id" });
+    if (error) return { ok: false as const, error: "missing" as const };
+  }
   revalidatePath(`/people/${c.profile_id}`);
   return { ok: true as const };
 }
